@@ -45,6 +45,8 @@ export interface UserSentenceRecord {
   nativeAlternative: string;
   alternativeAnalysis: string;
   praisePoints?: string[];
+  zhTranslation?: string;
+  zhHighlight?: string;
   createdAt: string;
 }
 

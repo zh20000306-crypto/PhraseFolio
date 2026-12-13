@@ -1,6 +1,6 @@
 import { ExpressionCard, UserSentenceRecord } from '../types/card';
 import { QuotaStatus, UserAccount } from '../types/user';
-import { INITIAL_CARDS } from '../data/initialCards';
+import { createInitialCards, INITIAL_CARDS, STARTER_CARD_IDS } from '../data/starterCards';
 import { apiRequest, setApiAuthToken } from './api';
 
 const GUEST_DRAFT_KEY = 'nativeflow_guest_draft_v1';
@@ -10,21 +10,11 @@ const LEGACY_CARDS_KEY = 'linguacraft_cards_v1';
 
 export const AVATAR_OPTIONS = ['🦊', '🎓', '🚀', '🌟', '💡', '🦁', '🦉', '🎨', '⚡', '☕'];
 
-const LEGACY_STARTER_IDS = new Set([
-  'card-call-it-a-day',
-  'card-hit-the-ground-running',
-  'card-play-it-by-ear',
-  'card-silver-lining',
-  'card-touch-base',
-  'card-sleep-on-it',
-  'card-take-a-rain-check',
-  'card-hit-the-spot',
-]);
-
 interface GuestDraftData {
   cards: ExpressionCard[];
   streak: number;
   lastActiveDate: string | null;
+  starterDismissed?: boolean;
 }
 
 function hydrateStarterDefinitions(cards: ExpressionCard[]): ExpressionCard[] {
@@ -35,8 +25,7 @@ function hydrateStarterDefinitions(cards: ExpressionCard[]): ExpressionCard[] {
     return {
       ...card,
       examples: trimmedExamples,
-      englishDefinition:
-        card.englishDefinition || initial?.englishDefinition || '',
+      englishDefinition: card.englishDefinition || initial?.englishDefinition || '',
     };
   });
 }
@@ -73,9 +62,9 @@ function migrateLegacyStorageToGuestDraft(): GuestDraftData | null {
         const parsed = JSON.parse(legacyCardsRaw);
         if (Array.isArray(parsed) && parsed.length > 0) {
           const customCards = parsed.filter(
-            (c: ExpressionCard) => c && !LEGACY_STARTER_IDS.has(c.id)
+            (c: ExpressionCard) => c && !STARTER_CARD_IDS.has(c.id)
           );
-          recoveredCards = [...INITIAL_CARDS, ...customCards];
+          recoveredCards = [...createInitialCards(), ...customCards];
         }
       }
     }
@@ -100,19 +89,24 @@ export function loadGuestDraft(): GuestDraftData {
     const raw = localStorage.getItem(GUEST_DRAFT_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.cards) && parsed.cards.length > 0) {
-        const parsedDate =
-          typeof parsed.lastActiveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.lastActiveDate)
-            ? parsed.lastActiveDate
-            : null;
-        return {
-          cards: hydrateStarterDefinitions(parsed.cards),
-          streak:
-            parsedDate && typeof parsed.streak === 'number' && parsed.streak > 0
-              ? Math.round(parsed.streak)
-              : 0,
-          lastActiveDate: parsedDate,
-        };
+      if (parsed && Array.isArray(parsed.cards)) {
+        const hasCards = parsed.cards.length > 0;
+        const explicitlyDismissed = parsed.starterDismissed === true;
+        if (hasCards || explicitlyDismissed) {
+          const parsedDate =
+            typeof parsed.lastActiveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.lastActiveDate)
+              ? parsed.lastActiveDate
+              : null;
+          return {
+            cards: hydrateStarterDefinitions(parsed.cards),
+            streak:
+              parsedDate && typeof parsed.streak === 'number' && parsed.streak > 0
+                ? Math.round(parsed.streak)
+                : 0,
+            lastActiveDate: parsedDate,
+            starterDismissed: explicitlyDismissed,
+          };
+        }
       }
     }
   } catch {
@@ -123,16 +117,18 @@ export function loadGuestDraft(): GuestDraftData {
   if (migrated) return migrated;
 
   return {
-    cards: INITIAL_CARDS,
+    cards: createInitialCards(),
     streak: 0,
     lastActiveDate: null,
+    starterDismissed: false,
   };
 }
 
 export function saveGuestDraft(
   cards: ExpressionCard[],
   streak: number,
-  lastActiveDate: string | null
+  lastActiveDate: string | null,
+  starterDismissed?: boolean
 ): void {
   try {
     localStorage.setItem(
@@ -141,6 +137,7 @@ export function saveGuestDraft(
         cards,
         streak,
         lastActiveDate,
+        starterDismissed: Boolean(starterDismissed),
       })
     );
   } catch {

@@ -14,17 +14,27 @@ import {
   Table,
   ChevronDown,
   Loader2,
+  Sparkles,
+  RotateCcw,
 } from 'lucide-react';
 import { ExpressionCard } from '../types/card';
+import { isStarterCard } from '../data/starterCards';
 import { prefetchCardAudio, speakEnglish } from '../utils/audio';
 import { isDue } from '../utils/srs';
-import { getUnsavedHistoricalSentences, getUserExamples } from '../utils/userExamples';
+import {
+  getCleanNuance,
+  getUserExamples,
+  hasRealChineseMeaning,
+} from '../utils/userExamples';
 import { ImportCardsModal, ImportCardsResult } from './ImportCardsModal';
 
 interface CardsLibraryProps {
   cards: ExpressionCard[];
   onSelectCard: (card: ExpressionCard) => void;
   onDeleteCard: (id: string) => void;
+  onRemoveStarterCards?: () => ExpressionCard[];
+  onRestoreCards?: (cards: ExpressionCard[]) => void;
+  onLoadStarterCards?: () => number;
   onImportCards: (result: ImportCardsResult) => void;
   onNavigateToAdd: () => void;
 }
@@ -33,6 +43,9 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
   cards,
   onSelectCard,
   onDeleteCard,
+  onRemoveStarterCards,
+  onRestoreCards,
+  onLoadStarterCards,
   onImportCards,
   onNavigateToAdd,
 }) => {
@@ -103,7 +116,7 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
         return (b.createdAt || '').localeCompare(a.createdAt || '');
       }
       if (sortBy === 'most_sentences') {
-        return (b.userSentences?.length || 0) - (a.userSentences?.length || 0);
+        return getUserExamples(b).length - getUserExamples(a).length;
       }
       return 0;
     });
@@ -125,6 +138,30 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [undoStarterCards, setUndoStarterCards] = useState<ExpressionCard[] | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const starterCount = cards.filter(isStarterCard).length;
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = (msg: string, durationMs = 3500, withUndoCards?: ExpressionCard[]) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToastMsg(msg);
+    setUndoStarterCards(withUndoCards && withUndoCards.length > 0 ? withUndoCards : null);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg(null);
+      setUndoStarterCards(null);
+    }, durationMs);
+  };
 
   const handleDeleteWithConfirm = (e: React.MouseEvent, card: ExpressionCard) => {
     e.stopPropagation();
@@ -140,9 +177,23 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
     }
   };
 
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3500);
+  const handleOneClickRemoveStarters = () => {
+    if (!onRemoveStarterCards) return;
+    const removed = onRemoveStarterCards();
+    if (removed.length === 0) return;
+    showToast(
+      `已移除 ${removed.length} 张预置示例卡，现在是完全属于你的干净词库`,
+      6000,
+      removed
+    );
+  };
+
+  const handleUndoRemoveStarters = () => {
+    if (!undoStarterCards || !onRestoreCards) return;
+    const count = undoStarterCards.length;
+    onRestoreCards(undoStarterCards);
+    setUndoStarterCards(null);
+    showToast(`已恢复 ${count} 张预置示例卡`);
   };
 
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -203,7 +254,12 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
       const englishDefHtml = c.englishDefinition
         ? `<div style="color:#555;font-style:italic;margin-bottom:6px;">"${c.englishDefinition}"</div>`
         : '';
-      const back = `<b>[${c.register || '日常'} · ${c.chineseMeaning}]</b><br>${englishDefHtml}${c.nuance || ''}<br><hr>${collocationsHtml ? `<b>常见搭配：</b><br>${collocationsHtml}<br><hr>` : ''}${examplesHtml ? `<b>语境例句：</b><br>${examplesHtml}<br><hr>` : ''}${sentencesHtml ? `<b>实战造句：</b><br>${sentencesHtml}` : ''}`;
+      const cleanMeaning = hasRealChineseMeaning(c) ? c.chineseMeaning.trim() : '';
+      const cleanNuance = getCleanNuance(c.nuance);
+      const headerLabel = cleanMeaning
+        ? `[${c.register || '日常'} · ${cleanMeaning}]`
+        : `[${c.register || '日常'}]`;
+      const back = `<b>${headerLabel}</b><br>${englishDefHtml}${cleanNuance}<br><hr>${collocationsHtml ? `<b>常见搭配：</b><br>${collocationsHtml}<br><hr>` : ''}${examplesHtml ? `<b>语境例句：</b><br>${examplesHtml}<br><hr>` : ''}${sentencesHtml ? `<b>实战造句：</b><br>${sentencesHtml}` : ''}`;
 
       const cleanFront = front.replace(/\t/g, ' ').replace(/\n/g, ' ');
       const cleanBack = back.replace(/\t/g, ' ').replace(/\n/g, ' ');
@@ -281,9 +337,28 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
           <h2 className="text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-100 font-serif">
             我的地道表达卡片库
           </h2>
-          <p className="text-xs sm:text-sm text-stone-500 mt-1">
-            已收录 {cards.length} 条表达 · 累计造句{' '}
-            {cards.reduce((acc, c) => acc + (c.userSentences?.length || 0), 0)} 次
+          <p className="text-xs sm:text-sm text-stone-500 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <span>
+              已收录 {cards.length} 条表达 · 累计造句{' '}
+              {cards.reduce((acc, c) => acc + (c.userSentences?.length || 0), 0)} 次
+            </span>
+            {starterCount === 0 && onLoadStarterCards && (
+              <>
+                <span className="text-stone-300 dark:text-stone-600">·</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const added = onLoadStarterCards();
+                    if (added > 0) {
+                      showToast(`已加载 ${added} 张预置示例卡，随时可一键移除`);
+                    }
+                  }}
+                  className="text-amber-700 dark:text-amber-400 hover:underline font-medium cursor-pointer"
+                >
+                  加载 6 张示例卡
+                </button>
+              </>
+            )}
           </p>
         </div>
 
@@ -369,16 +444,57 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
 
       {/* Toast Notification Banner */}
       {toastMsg && (
-        <div className="p-3 rounded-xl bg-[#F6EBDA] dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-[#8A4B0F] dark:text-amber-200 text-xs font-semibold flex items-center justify-between animate-in fade-in slide-in-from-top-1 duration-200">
+        <div className="p-3 rounded-xl bg-[#F6EBDA] dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-[#8A4B0F] dark:text-amber-200 text-xs font-semibold flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-1 duration-200">
           <div className="flex items-center space-x-2">
             <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0" />
             <span>{toastMsg}</span>
           </div>
+          <div className="flex items-center space-x-2 shrink-0">
+            {undoStarterCards && onRestoreCards && (
+              <button
+                type="button"
+                onClick={handleUndoRemoveStarters}
+                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-[#FFFEFA] dark:bg-stone-900 border border-amber-300/80 dark:border-amber-700 text-amber-800 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-900/40 text-[11px] font-semibold transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>撤销</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setToastMsg(null);
+                setUndoStarterCards(null);
+              }}
+              className="text-amber-700 hover:text-amber-900 dark:hover:text-amber-100 text-xs cursor-pointer"
+              aria-label="关闭提示"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Lightweight Starter Cards Cleanup Entry */}
+      {starterCount > 0 && onRemoveStarterCards && (
+        <div className="px-3.5 py-2.5 rounded-xl bg-[#FFFEFA] dark:bg-stone-900/80 border border-[#EAE2D6] dark:border-stone-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+          <div className="flex items-center space-x-2 text-stone-600 dark:text-stone-300">
+            <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>
+              当前含{' '}
+              <strong className="font-semibold text-stone-800 dark:text-stone-100 tabular-nums">
+                {starterCount}
+              </strong>{' '}
+              张预置示例卡，助你快速体验复习；想完全使用自己的词库？
+            </span>
+          </div>
           <button
-            onClick={() => setToastMsg(null)}
-            className="text-amber-700 hover:text-amber-900 dark:hover:text-amber-100 text-xs cursor-pointer"
+            type="button"
+            onClick={handleOneClickRemoveStarters}
+            className="self-start sm:self-auto px-2.5 py-1 rounded-lg border border-[#EAE2D6] dark:border-stone-700 bg-[#FAF6F0] dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:hover:border-rose-800 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 text-[11px] font-medium inline-flex items-center space-x-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            ✕
+            <Trash2 className="w-3 h-3" />
+            <span>一键移除示例卡</span>
           </button>
         </div>
       )}
@@ -509,12 +625,14 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
         <div className="py-16 text-center border-2 border-dashed border-[#EAE2D6] dark:border-stone-800 rounded-3xl p-8 space-y-3">
           <BookOpen className="w-10 h-10 text-stone-300 dark:text-stone-600 mx-auto" />
           <h3 className="text-base font-bold text-stone-700 dark:text-stone-300">
-            没有找到匹配的表达卡片
+            {cards.length === 0 ? '词库还是空的' : '没有找到匹配的表达卡片'}
           </h3>
           <p className="text-xs text-stone-400 max-w-sm mx-auto">
-            尝试更换搜索词或重置筛选条件，也可以立刻录入一条新的英语表达！
+            {cards.length === 0
+              ? '你可以立刻录入自己想掌握的英语表达，或先加载 6 张预置示例卡体验复习流程。'
+              : '尝试更换搜索词或重置筛选条件，也可以立刻录入一条新的英语表达！'}
           </p>
-          <div className="flex items-center justify-center gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
             {(searchTerm || filterMode !== 'all' || tagFilter) && (
               <button
                 type="button"
@@ -526,6 +644,21 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
                 className="px-4 py-2 rounded-xl bg-[#F3ECE1] hover:bg-[#EAE2D6] dark:bg-stone-800 text-stone-700 dark:text-stone-200 text-xs font-medium cursor-pointer"
               >
                 重置筛选
+              </button>
+            )}
+            {cards.length === 0 && onLoadStarterCards && (
+              <button
+                type="button"
+                onClick={() => {
+                  const added = onLoadStarterCards();
+                  if (added > 0) {
+                    showToast(`已加载 ${added} 张预置示例卡，随时可一键移除`);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-[#F3ECE1] hover:bg-[#EAE2D6] dark:bg-stone-800 text-stone-700 dark:text-stone-200 text-xs font-medium inline-flex items-center space-x-1.5 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                <span>加载 6 张示例卡</span>
               </button>
             )}
             <button
@@ -557,6 +690,11 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
                       <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#F6EBDA] dark:bg-amber-950/60 text-[#8A4B0F] dark:text-amber-300 border border-amber-200/70 dark:border-amber-900/60">
                         {categoryTag}
                       </span>
+                      {isStarterCard(card) && (
+                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-[#F3ECE1] dark:bg-stone-800 text-stone-500 dark:text-stone-400 border border-[#EAE2D6] dark:border-stone-700">
+                          示例
+                        </span>
+                      )}
                       {due && (
                         <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 flex items-center space-x-1 border border-rose-200/60 dark:border-rose-900/60">
                           <Clock className="w-2.5 h-2.5" />
@@ -619,9 +757,17 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
 
                   {/* Meaning & English definition */}
                   <div className="mt-1 space-y-0.5">
-                    <p className="text-sm font-bold text-stone-800 dark:text-stone-200 line-clamp-1">
-                      {card.chineseMeaning}
-                    </p>
+                    {hasRealChineseMeaning(card) ? (
+                      <p className="text-sm font-bold text-stone-800 dark:text-stone-200 line-clamp-1">
+                        {card.chineseMeaning}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-stone-400 dark:text-stone-500 italic line-clamp-1">
+                        {(card.chineseMeaning || '').startsWith('拼写待确认')
+                          ? '拼写待确认 · 点击详情编辑'
+                          : '暂未补充中文释义'}
+                      </p>
+                    )}
                     {card.englishDefinition && (
                       <p className="text-xs text-stone-500 dark:text-stone-400 font-serif italic line-clamp-1">
                         "{card.englishDefinition}"
@@ -639,8 +785,7 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
 
                 {/* Footer stats & actions */}
                 {(() => {
-                  const mySentenceCount =
-                    getUserExamples(card).length + getUnsavedHistoricalSentences(card).length;
+                  const mySentenceCount = getUserExamples(card).length;
                   return (
                     <div className="pt-3 border-t border-[#EFE8DC] dark:border-stone-800 flex items-center justify-between text-xs">
                       <div className="flex items-center space-x-2 text-stone-400">
@@ -649,7 +794,7 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
                           <>
                             <span>•</span>
                             <span className="text-amber-800/80 dark:text-amber-300/80 font-medium tabular-nums">
-                              {mySentenceCount} 条造句
+                              {mySentenceCount} 条例句
                             </span>
                           </>
                         )}

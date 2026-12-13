@@ -4,6 +4,7 @@ import {
   normalizeEnglishPhrase,
   tokenizeEnglishSentence,
 } from './highlightMatcher';
+import { isPlaceholderMeaning } from './userExamples';
 
 export type PracticeStageMode = 'cloze' | 'chunks' | 'freewrite';
 
@@ -320,7 +321,9 @@ export function buildClozeExercise(
     libraryCandidates.push({
       text: matchCapitalization(other.expression.trim(), answerText),
       score,
-      meaning: other.chineseMeaning,
+      meaning: isPlaceholderMeaning(other.chineseMeaning)
+        ? undefined
+        : other.chineseMeaning.trim(),
     });
   }
 
@@ -652,8 +655,11 @@ export function buildMeaningQuizExercise(
   card: ExpressionCard,
   allCards: ExpressionCard[],
   seedSuffix = '1'
-): MeaningQuizExercise {
-  const targetMeaning = (card.chineseMeaning || '').trim();
+): MeaningQuizExercise | null {
+  if (!card || isPlaceholderMeaning(card.chineseMeaning)) {
+    return null;
+  }
+  const targetMeaning = card.chineseMeaning.trim();
   const targetNorm = targetMeaning.toLowerCase();
   const usedMeanings = new Set<string>([targetNorm]);
   const distractors: MeaningQuizOption[] = [];
@@ -664,7 +670,7 @@ export function buildMeaningQuizExercise(
       (c) =>
         c.id !== card.id &&
         (c.register || '').trim() === (card.register || '').trim() &&
-        Boolean((c.chineseMeaning || '').trim())
+        !isPlaceholderMeaning(c.chineseMeaning)
     ),
     `${card.id}:${seedSuffix}:same-reg`
   );
@@ -674,7 +680,7 @@ export function buildMeaningQuizExercise(
       (c) =>
         c.id !== card.id &&
         (c.register || '').trim() !== (card.register || '').trim() &&
-        Boolean((c.chineseMeaning || '').trim())
+        !isPlaceholderMeaning(c.chineseMeaning)
     ),
     `${card.id}:${seedSuffix}:other-reg`
   );

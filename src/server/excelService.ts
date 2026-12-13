@@ -151,13 +151,20 @@ function formatSystemExamplesCell(card: ExpressionCard): string {
     .join("\n");
 }
 
+function isPlaceholderExportMeaning(meaning?: string | null): boolean {
+  const trimmed = (meaning || "").trim();
+  if (!trimmed) return true;
+  return trimmed === "待补充释义" || trimmed.startsWith("拼写待确认");
+}
+
 function formatCollocationsCell(card: ExpressionCard): string {
   const list = Array.isArray(card.collocations) ? card.collocations : [];
   return list
     .filter((col) => col && col.phrase)
     .map((col) => {
       const phrase = col.phrase.trim();
-      const tr = (col.translation || "").trim();
+      const rawTr = (col.translation || "").trim();
+      const tr = isPlaceholderExportMeaning(rawTr) ? "" : rawTr;
       return tr ? `• ${phrase}：${tr}` : `• ${phrase}`;
     })
     .join("\n");
@@ -166,7 +173,8 @@ function formatCollocationsCell(card: ExpressionCard): string {
 function formatUsageNotesCell(card: ExpressionCard): string {
   const parts: string[] = [];
   const enDef = (card.englishDefinition || "").trim();
-  const nuance = (card.nuance || "").trim();
+  const rawNuance = (card.nuance || "").trim();
+  const nuance = isTemplateInstructionNote(rawNuance) ? "" : rawNuance;
   if (enDef) parts.push(`【英文释义】${enDef}`);
   if (nuance) parts.push(nuance);
   return parts.join("\n");
@@ -319,7 +327,9 @@ export async function buildExportWorkbookBuffer(
     const rowData = {
       expression: (card.expression || "").trim(),
       phoneticUs: (card.phoneticUs || "").trim(),
-      chineseMeaning: (card.chineseMeaning || "").trim(),
+      chineseMeaning: isPlaceholderExportMeaning(card.chineseMeaning)
+        ? ""
+        : (card.chineseMeaning || "").trim(),
       category,
       posLevel,
       collocations,
@@ -972,6 +982,15 @@ function parseCollocationsFromCell(raw: string): Collocation[] {
     .slice(0, 5);
 }
 
+function isTemplateInstructionNote(line: string): boolean {
+  const trimmed = (line || "").trim();
+  if (!trimmed) return false;
+  return (
+    /^示例\s*[：:].*(?:只填|自动\s*AI\s*补全|导入时)/i.test(trimmed) ||
+    trimmed.includes("只填「地道表达」即可")
+  );
+}
+
 function parseUsageNotesFromCell(raw: string): {
   englishDefinition: string;
   nuance: string;
@@ -984,7 +1003,7 @@ function parseUsageNotesFromCell(raw: string): {
   for (const line of lines) {
     if (line.startsWith("【英文释义】")) {
       englishDefinition = line.replace("【英文释义】", "").trim();
-    } else {
+    } else if (!isTemplateInstructionNote(line)) {
       nuanceLines.push(line);
     }
   }
@@ -1128,17 +1147,23 @@ export async function parseImportedSpreadsheet(
     const nuance = parsedUsage.nuance;
     const masteryStage = parseMasteryStage(getVal(rawRow, "mastery"));
 
+    const hasUntranslatedExamples =
+      userExamples.some((eg) => eg.en && !eg.zh) ||
+      systemExamples.some((eg) => eg.en && !eg.zh);
+
     const missingFields: string[] = [];
     if (!phoneticUs) missingFields.push("音标");
     if (!chineseMeaning) missingFields.push("中文释义");
     if (collocations.length === 0) missingFields.push("搭配");
     if (systemExamples.length === 0) missingFields.push("例句");
+    if (hasUntranslatedExamples) missingFields.push("例句翻译");
 
     const needsAiEnrich =
       !phoneticUs ||
       !chineseMeaning ||
       collocations.length === 0 ||
-      systemExamples.length === 0;
+      systemExamples.length === 0 ||
+      hasUntranslatedExamples;
 
     parsedRows.push({
       rowIndex: hasDetectedHeader ? i + 2 : i + 1,

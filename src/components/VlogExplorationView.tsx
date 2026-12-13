@@ -19,7 +19,6 @@ import {
   Award,
 } from 'lucide-react';
 import { VlogClip, VlogTranscriptLine, ExpressionCard } from '../types/card';
-import { INITIAL_VLOG_CLIPS } from '../data/vlogClips';
 import { VlogProsodyLine } from './VlogProsodyLine';
 import { SentenceAnalysisModal } from './SentenceAnalysisModal';
 import { VlogShadowingModal } from './VlogShadowingModal';
@@ -40,12 +39,12 @@ export const VlogExplorationView: React.FC<VlogExplorationViewProps> = ({
   cards,
   onNavigateToReview,
 }) => {
-  const [clips] = useState<VlogClip[]>(INITIAL_VLOG_CLIPS);
+  const [clips] = useState<VlogClip[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<'全部' | '日常生活' | '职场'>('全部');
-  const [activeClipId, setActiveClipId] = useState<string>(INITIAL_VLOG_CLIPS[0].id);
+  const [activeClipId, setActiveClipId] = useState<string>('');
 
   const activeClip = useMemo(() => {
-    return clips.find((c) => c.id === activeClipId) || clips[0];
+    return clips.find((c) => c.id === activeClipId) || clips[0] || null;
   }, [clips, activeClipId]);
 
   // Video playback states
@@ -80,31 +79,32 @@ export const VlogExplorationView: React.FC<VlogExplorationViewProps> = ({
 
   // Determine which transcript line is currently active
   const activeLineIndex = useMemo(() => {
+    if (!activeClip) return 0;
     const idx = activeClip.transcript.findIndex(
       (line) => currentTime >= line.startSeconds && currentTime <= line.endSeconds
     );
     return idx >= 0 ? idx : 0;
   }, [activeClip, currentTime]);
 
-  const activeLine = activeClip.transcript[activeLineIndex] || activeClip.transcript[0];
+  const activeLine = activeClip?.transcript[activeLineIndex] || activeClip?.transcript[0];
 
   // Silently pre-warm transcript sentence audio for the active clip & upcoming lines
   useEffect(() => {
-    const lines = activeClip.transcript || [];
+    const lines = activeClip?.transcript || [];
     for (const item of lines.slice(0, 4)) {
       if (item?.textEn) prefetchEnglishAudio(item.textEn, 'us', 'normal');
     }
-  }, [activeClip.id]);
+  }, [activeClip?.id]);
 
   useEffect(() => {
-    const lines = activeClip.transcript || [];
+    const lines = activeClip?.transcript || [];
     const cur = lines[activeLineIndex];
     const next1 = lines[activeLineIndex + 1];
     const next2 = lines[activeLineIndex + 2];
     if (cur?.textEn) prefetchEnglishAudio(cur.textEn, 'us', 'high');
     if (next1?.textEn) prefetchEnglishAudio(next1.textEn, 'us', 'normal');
     if (next2?.textEn) prefetchEnglishAudio(next2.textEn, 'us', 'normal');
-  }, [activeClip.id, activeLineIndex]);
+  }, [activeClip?.id, activeLineIndex]);
 
   // Filtered clips
   const filteredClips = useMemo(() => {
@@ -154,7 +154,7 @@ export const VlogExplorationView: React.FC<VlogExplorationViewProps> = ({
 
   // Skip to previous sentence
   const handlePrevSentence = () => {
-    if (activeLineIndex > 0) {
+    if (activeClip && activeLineIndex > 0) {
       const prevLine = activeClip.transcript[activeLineIndex - 1];
       handleJumpToTime(prevLine.startSeconds);
       if (isLoopingLine) {
@@ -165,7 +165,7 @@ export const VlogExplorationView: React.FC<VlogExplorationViewProps> = ({
 
   // Skip to next sentence
   const handleNextSentence = () => {
-    if (activeLineIndex < activeClip.transcript.length - 1) {
+    if (activeClip && activeLineIndex < activeClip.transcript.length - 1) {
       const nextLine = activeClip.transcript[activeLineIndex + 1];
       handleJumpToTime(nextLine.startSeconds);
       if (isLoopingLine) {
@@ -223,6 +223,7 @@ export const VlogExplorationView: React.FC<VlogExplorationViewProps> = ({
     exampleZh: string;
     register: '日常生活' | '职场';
   }) => {
+    if (!activeClip) return;
     const today = formatDate();
     const newCard: ExpressionCard = {
       id: `card-vlog-${Date.now()}`,
@@ -268,6 +269,14 @@ export const VlogExplorationView: React.FC<VlogExplorationViewProps> = ({
     onAddCard(newCard);
     showToast(`🎉 已成功将【${data.expression}】收藏并排入今日艾宾浩斯复习日程！`);
   };
+
+  if (!activeClip) {
+    return (
+      <div className="rounded-3xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-10 text-center text-sm text-stone-500 dark:text-stone-400">
+        暂无 Vlog 素材
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

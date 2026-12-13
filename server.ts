@@ -289,7 +289,7 @@ async function generateContentWithRetryAndFallback(params: {
       if (model === "gemini-4-hydrogen" && !modelConfig.thinkingConfig) {
         modelConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
       }
-      const timeoutMs = model === "gemini-3.5-flash-lite" ? 15000 : 25000;
+      const timeoutMs = model === "gemini-3.5-flash-lite" ? 10000 : 14000;
       const response = await withTimeout(
         ai.models.generateContent({
           model,
@@ -351,7 +351,7 @@ app.post("/api/analyze-expression", async (req: Request, res: Response) => {
   const visitorId = getVisitorId(req);
   try {
     const { expression, contextHint } = req.body;
-    if (!expression || typeof expression !== "string") {
+    if (!expression || typeof expression !== "string" || !expression.trim()) {
       return res.status(400).json({ error: "Missing or invalid expression" });
     }
 
@@ -2099,6 +2099,12 @@ app.post("/api/enrich-expressions-batch", async (req: Request, res: Response) =>
         expression: String(item?.expression || "").trim().slice(0, 120),
         chineseMeaning: String(item?.chineseMeaning || "").trim().slice(0, 120),
         register: String(item?.register || "").trim().slice(0, 30),
+        examplesToTranslate: Array.isArray(item?.examplesToTranslate)
+          ? item.examplesToTranslate
+              .map((s: any) => String(s || "").trim().slice(0, 300))
+              .filter((s: string) => s.length > 0)
+              .slice(0, 6)
+          : [],
       }))
       .filter((item) => item.expression.length > 0);
 
@@ -2115,19 +2121,22 @@ app.post("/api/enrich-expressions-batch", async (req: Request, res: Response) =>
       const globalKey = `${normalizedExpr}:::`;
       const cacheKey = `${promptVersion}_${normalizedExpr}_`;
 
-      const memHit = analysisCache.get(cacheKey);
-      if (memHit && memHit.chineseMeaning && memHit.phoneticUs) {
-        resolvedMap.set(normalizedExpr, memHit);
-        cachedCount += 1;
-        continue;
-      }
+      // Only short-circuit from global cache when there are no custom user English examples needing translation
+      if (item.examplesToTranslate.length === 0) {
+        const memHit = analysisCache.get(cacheKey);
+        if (memHit && memHit.chineseMeaning && memHit.phoneticUs) {
+          resolvedMap.set(normalizedExpr, memHit);
+          cachedCount += 1;
+          continue;
+        }
 
-      const dbHit = getGlobalCachedExpression(globalKey, promptVersion);
-      if (dbHit && dbHit.chineseMeaning && dbHit.phoneticUs) {
-        analysisCache.set(cacheKey, dbHit);
-        resolvedMap.set(normalizedExpr, dbHit);
-        cachedCount += 1;
-        continue;
+        const dbHit = getGlobalCachedExpression(globalKey, promptVersion);
+        if (dbHit && dbHit.chineseMeaning && dbHit.phoneticUs) {
+          analysisCache.set(cacheKey, dbHit);
+          resolvedMap.set(normalizedExpr, dbHit);
+          cachedCount += 1;
+          continue;
+        }
       }
 
       uncachedItems.push(item);
@@ -2140,7 +2149,14 @@ app.post("/api/enrich-expressions-batch", async (req: Request, res: Response) =>
           const hints: string[] = [];
           if (it.chineseMeaning) hints.push(`user meaning hint: "${it.chineseMeaning}"`);
           if (it.register) hints.push(`category hint: "${it.register}"`);
-          return `${idx + 1}. "${it.expression}"${hints.length ? ` (${hints.join(", ")})` : ""}`;
+          if (it.examplesToTranslate.length > 0) {
+            hints.push(
+              `user English sentences to translate into natural Chinese (DO NOT modify the English): ${JSON.stringify(
+                it.examplesToTranslate
+              )}`
+            );
+          }
+          return `${idx + 1}. "${it.expression}"${hints.length ? ` (${hints.join("; ")})` : ""}`;
         })
         .join("\n");
 
@@ -2166,6 +2182,7 @@ For EACH expression (keep exact input order, and set "inputExpression" to the ex
 - nuance: 1-2 concise sentences in Chinese explaining when/why native speakers use it and tone (or "" if unrecognized)
 - collocations: 2 high-frequency natural collocations ({ phrase, translation }), or [] if unrecognized
 - examples: 2 vivid everyday-life bilingual examples ({ scene, scenarioDescription, en, zh, zhHighlight }) where EVERY "en" sentence MUST directly contain the canonical "expression" (or its standard verb/pronoun inflection) so it works cleanly in fill-in-the-blank cloze exercises, and "zhHighlight" is the exact contiguous Chinese substring in "zh" corresponding to the expression (or [] if unrecognized)
+- translatedExamples: ONLY when "user English sentences to translate" are provided for that item, return an array of { en, zh, zhHighlight } in the EXACT same order where "en" is copied verbatim (never rewritten), "zh" is a natural, accurate Chinese translation of that exact English sentence, and "zhHighlight" is the exact contiguous Chinese substring in "zh" corresponding to the target expression (or "" if not present). If none were provided, return [].
 - memoryHook: 1 concise memorable Chinese memory hook`;
 
       const { response, modelUsed } = await generateContentWithRetryAndFallback({
@@ -2215,6 +2232,18 @@ For EACH expression (keep exact input order, and set "inputExpression" to the ex
                           zhHighlight: { type: Type.STRING },
                         },
                         required: ["scene", "en", "zh"],
+                      },
+                    },
+                    translatedExamples: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          en: { type: Type.STRING },
+                          zh: { type: Type.STRING },
+                          zhHighlight: { type: Type.STRING },
+                        },
+                        required: ["en", "zh"],
                       },
                     },
                   },
@@ -2271,7 +2300,7 @@ For EACH expression (keep exact input order, and set "inputExpression" to the ex
             ? "职场"
             : "日常生活";
 
-        const normalizedEntry = {
+        const baseEntry = {
           spellingStatus,
           expression:
             spellingStatus === "unrecognized"
@@ -2339,15 +2368,37 @@ For EACH expression (keep exact input order, and set "inputExpression" to the ex
                   .slice(0, 2),
         };
 
+        const translatedExamples = (
+          Array.isArray(entry?.translatedExamples) ? entry.translatedExamples : []
+        )
+          .map((te: any) => {
+            const en = String(te?.en || "").trim();
+            const zh = String(te?.zh || "").trim();
+            const zhH = String(te?.zhHighlight || "").trim();
+            return {
+              en,
+              zh,
+              zhHighlight: zhH && zh.includes(zhH) ? zhH : "",
+            };
+          })
+          .filter((te: any) => te.en && te.zh)
+          .slice(0, 6);
+
+        const normalizedEntry =
+          translatedExamples.length > 0
+            ? { ...baseEntry, translatedExamples }
+            : baseEntry;
+
         resolvedMap.set(lookupKey, normalizedEntry);
-        if (spellingStatus !== "unrecognized" && normalizedEntry.chineseMeaning) {
-          const canonicalKey = normalizedEntry.expression
+        // Never leak user-specific translatedExamples into the global shared cache
+        if (spellingStatus !== "unrecognized" && baseEntry.chineseMeaning) {
+          const canonicalKey = baseEntry.expression
             .toLowerCase()
             .replace(/\s+/g, " ");
           const cacheKey = `${promptVersion}_${canonicalKey}_`;
           const globalKey = `${canonicalKey}:::`;
-          analysisCache.set(cacheKey, normalizedEntry);
-          saveGlobalCachedExpression(globalKey, promptVersion, normalizedEntry);
+          analysisCache.set(cacheKey, baseEntry);
+          saveGlobalCachedExpression(globalKey, promptVersion, baseEntry);
         }
         generatedCount += 1;
       }

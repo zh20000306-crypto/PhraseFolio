@@ -100,15 +100,52 @@ export async function apiRequest<T>(
     bodyStr = JSON.stringify(options.body);
   }
 
-  const res = await fetch(url, {
-    method,
-    headers,
-    body: bodyStr,
-    credentials: 'include',
-  });
+  const TRANSIENT_RETRY_PATHS = [
+    '/api/enrich-expressions-batch',
+    '/api/analyze-expression',
+    '/api/generate-scenarios',
+    '/api/align-highlight',
+    '/api/lookup-word',
+    '/api/tts',
+  ];
+  const shouldRetryTransient =
+    method === 'GET' || TRANSIENT_RETRY_PATHS.some((prefix) => url.startsWith(prefix));
+  const maxAttempts = shouldRetryTransient ? 2 : 1;
 
-  const rawText = await res.text();
-  const trimmed = rawText.trim();
+  let res!: Response;
+  let trimmed = '';
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      res = await fetch(url, {
+        method,
+        headers,
+        body: bodyStr,
+        credentials: 'include',
+      });
+      const rawText = await res.text();
+      trimmed = rawText.trim();
+
+      const isTransientGateway =
+        !trimmed ||
+        trimmed.startsWith('<') ||
+        res.status === 502 ||
+        res.status === 503 ||
+        res.status === 504;
+
+      if (isTransientGateway && attempt < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        continue;
+      }
+      break;
+    } catch (networkErr) {
+      if (attempt < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        continue;
+      }
+      throw new ApiError('网络连接不稳定或服务正在唤醒，请点击重试', 503);
+    }
+  }
 
   if (!trimmed || trimmed.startsWith('<')) {
     throw new ApiError('服务响应超时或通道繁忙，请点击重试', res.status || 502);

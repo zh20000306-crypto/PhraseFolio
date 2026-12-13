@@ -1,0 +1,1149 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="4340" height="2860" viewBox="0 0 4340 2860">
+  <g id="Header_Overview">
+    <rect x="0" y="0" width="4340" height="2860" fill="#F5F3EE"/>
+      <rect x="40" y="28" width="4260" height="152" rx="18" ry="18" fill="#1C1917" stroke="#44403C" stroke-width="1.5"/>
+      <rect x="66" y="48" width="178" height="26" rx="8" ry="8" fill="#D97706" stroke="#F59E0B" stroke-width="1"/>
+      <text x="155" y="65.3" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">核心功能交互原型</text>
+      <text x="260" y="67" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="23" font-weight="700" fill="#FAFAF9" text-anchor="start">NativeFlow「我的表达库（词库管理 / 卡片详情 / 批量导入导出）」全链路交互原型 &amp; 产品逻辑说明</text>
+      <text x="66" y="102" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="13.5" font-weight="400" fill="#D6D3D1" text-anchor="start">核心命题：如何把个人零散收集的英语表达沉淀为“好查、好改、可导入、可带走”的长期资产，同时与每日复习练习无缝打通？</text>
+      <rect x="66" y="118" width="4208" height="46" rx="10" ry="10" fill="#292524" stroke="#57534E" stroke-width="1"/>
+      <rect x="82" y="127" width="240" height="28" rx="8" ry="8" fill="#1E3A8A" stroke="#3B82F6" stroke-width="1"/>
+      <text x="202" y="145" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="600" fill="#DBEAFE" text-anchor="middle">词库检索 · 状态/场景多维筛选</text>
+      <text x="336" y="145" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="16" font-weight="700" fill="#F59E0B" text-anchor="start">→</text>
+      <rect x="358" y="127" width="266" height="28" rx="8" ry="8" fill="#312E81" stroke="#6366F1" stroke-width="1"/>
+      <text x="491" y="145" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="600" fill="#E0E7FF" text-anchor="middle">卡片详情 · 个人例句与原地改拼写</text>
+      <text x="638" y="145" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="16" font-weight="700" fill="#F59E0B" text-anchor="start">→</text>
+      <rect x="660" y="127" width="284" height="28" rx="8" ry="8" fill="#065F46" stroke="#10B981" stroke-width="1"/>
+      <text x="802" y="145" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="600" fill="#D1FAE5" text-anchor="middle">Excel/CSV 批量导入 · 行内纠错与补全</text>
+      <text x="958" y="145" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="16" font-weight="700" fill="#F59E0B" text-anchor="start">→</text>
+      <rect x="980" y="127" width="280" height="28" rx="8" ry="8" fill="#78350F" stroke="#F59E0B" stroke-width="1"/>
+      <text x="1120" y="145" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="700" fill="#FEF3C7" text-anchor="middle">多格式导出 · Anki / Excel / JSON</text>
+      <text x="1290" y="145" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="400" fill="#A8A29E" text-anchor="start">3×3 全景结构：前两列为词库浏览、详情管理、批量导入、导出备份主流程，第三列紧邻每个环节配套异常兜底（可直接拖入 Figma / 墨刀编辑）</text>
+      <rect x="2920" y="48" width="1354" height="54" rx="12" ry="12" fill="#292524" stroke="#D97706" stroke-width="1.2"/>
+      <rect x="2936" y="61" width="176" height="28" rx="8" ry="8" fill="#B45309" stroke="#F59E0B" stroke-width="1"/>
+      <text x="3024" y="79" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">第三列 · 紧邻配套兜底</text>
+      <text x="3128" y="79" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="13" font-weight="600" fill="#FEF3C7" text-anchor="start">每个环节右侧紧贴异常容错：空结果重置 · 改拼写不丢心血 · 乱码分级拦截 · 备份防误清</text>
+  </g>
+  <g id="Board_L1_Library_Home">
+      <rect x="40" y="216" width="1380" height="840" rx="18" ry="18" fill="#FDFCFA" stroke="#2563EB" stroke-width="2"/>
+    <path d="M 58 216 L 1402 216 Q 1420 216 1420 234 L 1420 274 L 40 274 L 40 234 Q 40 216 58 216 Z" fill="#F8F4EC" stroke="#2563EB" stroke-width="1.5"/>
+      <rect x="60" y="231" width="84" height="28" rx="8" ry="8" fill="#2563EB" stroke="#2563EB" stroke-width="1"/>
+      <text x="102" y="249.3" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">词库 01</text>
+      <text x="158" y="247" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start">我的表达卡片库：多维搜索、状态/场景筛选与排序浏览</text>
+      <text x="158" y="265" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="400" fill="#57534E" text-anchor="start">集中管理全部已收录表达 · 兼顾日常复习查找、快速听音与导入导出入口</text>
+    <g id="Board_L1_Library_Home_UI_Wireframe">
+      <rect x="62" y="292" width="540" height="742" rx="16" ry="16" fill="#FAF6F0" stroke="#E5DDD0" stroke-width="1.5"/>
+      <text x="82" y="328" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="18" font-weight="800" fill="#1C1917" text-anchor="start">我的地道表达卡片库</text>
+      <text x="82" y="346" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#78716C" text-anchor="start">已收录 32 条表达 · 累计造句 18 次</text>
+      <rect x="330" y="312" width="78" height="28" rx="8" ry="8" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="369" y="330" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="600" fill="#57534E" text-anchor="middle">⬇ 导出 ▾</text>
+      <rect x="414" y="312" width="76" height="28" rx="8" ry="8" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="452" y="330" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="600" fill="#57534E" text-anchor="middle">⬆ 导入数据</text>
+      <rect x="496" y="312" width="86" height="28" rx="8" ry="8" fill="#D97706" stroke="#B45309" stroke-width="1"/>
+      <text x="539" y="330" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">+ 录入表达</text>
+      <rect x="78" y="360" width="508" height="136" rx="14" ry="14" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1.25"/>
+      <rect x="90" y="372" width="484" height="34" rx="10" ry="10" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="104" y="393" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#A8A29E" text-anchor="start">🔍 搜索英文表达、搭配、或中文释义...</text>
+      <rect x="90" y="416" width="72" height="24" rx="7" ry="7" fill="#1C1917" stroke="none" stroke-width="0"/>
+      <text x="126" y="432" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">全部 (32)</text>
+      <rect x="168" y="416" width="86" height="24" rx="7" ry="7" fill="#F3ECE1" stroke="none" stroke-width="0"/>
+      <text x="211" y="432" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="600" fill="#57534E" text-anchor="middle">⏰ 待复习 (9)</text>
+      <rect x="260" y="416" width="84" height="24" rx="7" ry="7" fill="#F3ECE1" stroke="none" stroke-width="0"/>
+      <text x="302" y="432" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="600" fill="#57534E" text-anchor="middle">学习中 (20)</text>
+      <rect x="350" y="416" width="84" height="24" rx="7" ry="7" fill="#F3ECE1" stroke="none" stroke-width="0"/>
+      <text x="392" y="432" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="600" fill="#57534E" text-anchor="middle">已掌握 (12)</text>
+      <line x1="90" y1="450" x2="574" y2="450" stroke="#EFE8DC" stroke-width="1"/>
+      <text x="90" y="474" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#A8A29E" text-anchor="start">标签分类：</text>
+      <rect x="146" y="460" width="86" height="22" rx="7" ry="7" fill="#F6EBDA" stroke="#D97706" stroke-width="1"/>
+      <text x="189" y="475" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="700" fill="#8A4B0F" text-anchor="middle">#日常生活 (22)</text>
+      <rect x="238" y="460" width="68" height="22" rx="7" ry="7" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="272" y="475" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="500" fill="#57534E" text-anchor="middle">#职场 (10)</text>
+      <rect x="458" y="459" width="116" height="24" rx="7" ry="7" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="516" y="475" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="600" fill="#57534E" text-anchor="middle">⇅ 待复习优先 ▾</text>
+      <rect x="78" y="512" width="246" height="244" rx="14" ry="14" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1.25"/>
+      <rect x="90" y="524" width="56" height="20" rx="6" ry="6" fill="#F6EBDA" stroke="#FDE68A" stroke-width="1"/>
+      <text x="118" y="538" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.8" font-weight="700" fill="#8A4B0F" text-anchor="middle">日常生活</text>
+      <rect x="152" y="524" width="54" height="20" rx="6" ry="6" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1"/>
+      <text x="179" y="538" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.8" font-weight="700" fill="#BE123C" text-anchor="middle">⏰ 待复习</text>
+      <text x="308" y="538" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="400" fill="#A8A29E" text-anchor="end">🗑</text>
+      <text x="90" y="570" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="15" font-weight="800" fill="#1C1917" text-anchor="start">come into view</text>
+      <text x="90" y="588" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#A8A29E" text-anchor="start">🔊 /kʌm ˈɪntu vjuː/</text>
+      <text x="90" y="610" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#292524" text-anchor="start">进入视野；映入眼帘</text>
+      <text x="90" y="628" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="10" font-weight="400" fill="#78716C" text-anchor="start">“to become visible in sight”</text>
+      <rect x="90" y="640" width="222" height="62" rx="10" ry="10" fill="#FAF6F0" stroke="#EFE8DC" stroke-width="1"/>
+      <text x="98" y="662" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="10.2" font-weight="400" fill="#57534E" text-anchor="start">“As we reached the top of the hill,</text>
+      <text x="98" y="682" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="10.2" font-weight="400" fill="#57534E" text-anchor="start">the lake slowly came into view.”</text>
+      <line x1="90" y1="714" x2="312" y2="714" stroke="#EFE8DC" stroke-width="1"/>
+      <text x="90" y="738" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="600" fill="#8A4B0F" text-anchor="start">间隔: 3天 • 2 条造句</text>
+      <rect x="266" y="722" width="46" height="22" rx="6" ry="6" fill="#F3ECE1" stroke="none" stroke-width="0"/>
+      <text x="289" y="737" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="600" fill="#57534E" text-anchor="middle">详情</text>
+      <rect x="340" y="512" width="246" height="244" rx="14" ry="14" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1.25"/>
+      <rect x="352" y="524" width="40" height="20" rx="6" ry="6" fill="#F6EBDA" stroke="#FDE68A" stroke-width="1"/>
+      <text x="372" y="538" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.8" font-weight="700" fill="#8A4B0F" text-anchor="middle">职场</text>
+      <rect x="398" y="524" width="54" height="20" rx="6" ry="6" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+      <text x="425" y="538" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.8" font-weight="700" fill="#047857" text-anchor="middle">✓ 已掌握</text>
+      <rect x="514" y="524" width="60" height="20" rx="6" ry="6" fill="#E11D48" stroke="none" stroke-width="0"/>
+      <text x="544" y="538" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">确认删除?</text>
+      <text x="352" y="570" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="15" font-weight="800" fill="#1C1917" text-anchor="start">cut to the chase</text>
+      <text x="352" y="588" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#A8A29E" text-anchor="start">🔊 /kʌt tə ðə tʃeɪs/</text>
+      <text x="352" y="610" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#292524" text-anchor="start">开门见山；直奔主题</text>
+      <text x="352" y="628" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="10" font-weight="400" fill="#78716C" text-anchor="start">“get straight to the main point”</text>
+      <rect x="352" y="640" width="222" height="62" rx="10" ry="10" fill="#FAF6F0" stroke="#EFE8DC" stroke-width="1"/>
+      <text x="360" y="662" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="10.2" font-weight="400" fill="#57534E" text-anchor="start">“We only have 10 minutes left,</text>
+      <text x="360" y="682" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="10.2" font-weight="400" fill="#57534E" text-anchor="start">so let's cut to the chase.”</text>
+      <line x1="352" y1="714" x2="574" y2="714" stroke="#EFE8DC" stroke-width="1"/>
+      <text x="352" y="738" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="600" fill="#8A4B0F" text-anchor="start">间隔: 21天 • 3 条造句</text>
+      <rect x="528" y="722" width="46" height="22" rx="6" ry="6" fill="#F3ECE1" stroke="none" stroke-width="0"/>
+      <text x="551" y="737" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="600" fill="#57534E" text-anchor="middle">详情</text>
+      <rect x="78" y="772" width="246" height="244" rx="14" ry="14" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1.25"/>
+      <rect x="90" y="784" width="56" height="20" rx="6" ry="6" fill="#F6EBDA" stroke="#FDE68A" stroke-width="1"/>
+      <text x="118" y="798" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.8" font-weight="700" fill="#8A4B0F" text-anchor="middle">日常生活</text>
+      <text x="90" y="830" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="15" font-weight="800" fill="#1C1917" text-anchor="start">play it by ear</text>
+      <text x="90" y="848" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#A8A29E" text-anchor="start">🔊 /pleɪ ɪt baɪ ɪr/</text>
+      <text x="90" y="870" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#292524" text-anchor="start">见机行事；走一步看一步</text>
+      <rect x="90" y="896" width="222" height="58" rx="10" ry="10" fill="#FAF6F0" stroke="#EFE8DC" stroke-width="1"/>
+      <text x="98" y="918" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="10.2" font-weight="400" fill="#57534E" text-anchor="start">“The weather looks uncertain,</text>
+      <text x="98" y="938" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="10.2" font-weight="400" fill="#57534E" text-anchor="start">let's just play it by ear.”</text>
+      <text x="90" y="992" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="600" fill="#8A4B0F" text-anchor="start">间隔: 6天 • 1 条造句</text>
+      <rect x="266" y="976" width="46" height="22" rx="6" ry="6" fill="#F3ECE1" stroke="none" stroke-width="0"/>
+      <text x="289" y="991" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="600" fill="#57534E" text-anchor="middle">详情</text>
+      <rect x="340" y="772" width="246" height="244" rx="14" ry="14" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1.25"/>
+      <rect x="352" y="784" width="56" height="20" rx="6" ry="6" fill="#F6EBDA" stroke="#FDE68A" stroke-width="1"/>
+      <text x="380" y="798" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.8" font-weight="700" fill="#8A4B0F" text-anchor="middle">日常生活</text>
+      <rect x="414" y="784" width="74" height="20" rx="6" ry="6" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1"/>
+      <text x="451" y="798" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.5" font-weight="700" fill="#92400E" text-anchor="middle">待补充释义</text>
+      <text x="352" y="830" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="15" font-weight="800" fill="#1C1917" text-anchor="start">deeply rooted</text>
+      <text x="352" y="848" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#A8A29E" text-anchor="start">🔊 暂无音标</text>
+      <text x="352" y="870" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="600" fill="#B45309" text-anchor="start">待补充释义（点击详情补全）</text>
+      <rect x="352" y="896" width="222" height="58" rx="10" ry="10" fill="#FAF6F0" stroke="#EFE8DC" stroke-width="1" stroke-dasharray="4,3"/>
+      <text x="463" y="930" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#A8A29E" text-anchor="middle">无例句 · 详情页可一键拉取</text>
+      <text x="352" y="992" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="600" fill="#78716C" text-anchor="start">间隔: 1天</text>
+      <rect x="528" y="976" width="46" height="22" rx="6" ry="6" fill="#F6EBDA" stroke="#F59E0B" stroke-width="1"/>
+      <text x="551" y="991" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#92400E" text-anchor="middle">补全</text>
+      <g id="Pin_1">
+        <circle cx="410" cy="326" r="11" fill="#2563EB" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="410" y="330" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <g id="Pin_2">
+        <circle cx="558" cy="388" r="11" fill="#2563EB" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="558" y="392" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <g id="Pin_3">
+        <circle cx="312" cy="472" r="11" fill="#2563EB" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="312" y="476" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <g id="Pin_4">
+        <circle cx="544" cy="514" r="11" fill="#DC2626" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="544" y="518" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+      <g id="Pin_5">
+        <circle cx="290" cy="734" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="290" y="738" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">5</text>
+      </g>
+    </g>
+    <g id="Board_L1_Library_Home_Spec_Panel">
+      <rect x="624" y="292" width="774" height="742" rx="16" ry="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+      <text x="642" y="320" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">产品交互逻辑与设计说明</text>
+      <line x1="640" y1="332" x2="1382" y2="332" stroke="#E2E8F0" stroke-width="1"/>
+      <rect x="640" y="346" width="742" height="92" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_1">
+        <circle cx="658" cy="366" r="11" fill="#2563EB" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="658" y="370" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <text x="676" y="370" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">顶部三大高频动作：导出 / 导入 / 录入</text>
+      <text x="676" y="392" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">设计：把「导出词库」「导入数据」「录入表达」固定在右上角，主色突出「+ 录入表达」。</text>
+      <text x="676" y="412" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">心智：明确告知用户数据完全属于自己，随时能批量导入或完整备份带走。</text>
+      <rect x="640" y="450" width="742" height="92" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_2">
+        <circle cx="658" cy="470" r="11" fill="#2563EB" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="658" y="474" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <text x="676" y="474" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">四维全文模糊检索（中英搭配全搜）</text>
+      <text x="676" y="496" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">交互：输入关键词实时过滤，同时匹配英文表达、中文释义、英文解释以及常见搭配短语。</text>
+      <text x="676" y="516" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">意图：哪怕只记得半个中文词（如“视野”）或一个搭配词，也能 1 秒找到对应卡片。</text>
+      <rect x="640" y="554" width="742" height="92" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_3">
+        <circle cx="658" cy="574" r="11" fill="#2563EB" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="658" y="578" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <text x="676" y="578" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">克制的筛选与排序体系</text>
+      <text x="676" y="600" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">筛选：按学习状态分「全部 / 待复习 / 学习中 / 已掌握」，场景标签严格收敛为「日常生活 / 职场」。</text>
+      <text x="676" y="620" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">排序：支持默认、待复习优先、最近录入、造句最多 4 种视图，拒绝繁杂低频的标签爆炸。</text>
+      <rect x="640" y="658" width="742" height="92" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_4">
+        <circle cx="658" cy="678" r="11" fill="#DC2626" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="658" y="682" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+      <text x="676" y="682" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">原地 4 秒二次点击确认删除（零弹窗打扰）</text>
+      <text x="676" y="704" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">交互：首次点垃圾桶图标变为红色「确认删除?」，4 秒内再点即移除，超时自动恢复原状。</text>
+      <text x="676" y="724" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">意图：既防止手滑误删辛苦攒的卡片，又省去笨重的全屏确认弹窗。</text>
+      <rect x="640" y="762" width="742" height="92" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_5">
+        <circle cx="658" cy="782" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="658" y="786" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">5</text>
+      </g>
+      <text x="676" y="786" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">悬停静默预热音频 + 复习资产一目了然</text>
+      <text x="676" y="808" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">细节：鼠标移到或聚焦卡片时提前预热原声音频，点小喇叭零延迟出声。</text>
+      <text x="676" y="828" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">状态：每张卡底部清晰展示当前复习间隔（如 3 天）与个人造句数，让学习积累看得见。</text>
+      <rect x="640" y="870" width="742" height="146" rx="10" ry="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
+      <text x="654" y="894" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#92400E" text-anchor="start">💡 产品设计意图（Why）：为什么场景标签只收敛为「日常生活」和「职场」？</text>
+      <text x="654" y="916" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#78350F" text-anchor="start">• 许多词库工具让 AI 随意生成几十种五花八门的细碎标签，导致筛选栏杂乱、每个标签只有 1 张卡；</text>
+      <text x="654" y="937" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#78350F" text-anchor="start">• 英语成年学习者最核心的两大真实应用场域就是「日常生活」与「职场沟通」；</text>
+      <text x="654" y="958" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#78350F" text-anchor="start">• 强收敛双标签让每次筛选都有高命中率，一眼就能切出“今晚要用的口语”或“明天开会要用的表达”。</text>
+    </g>
+  </g>
+  <g id="Board_L2_Card_Detail">
+      <rect x="1480" y="216" width="1380" height="840" rx="18" ry="18" fill="#FDFCFA" stroke="#4F46E5" stroke-width="2"/>
+    <path d="M 1498 216 L 2842 216 Q 2860 216 2860 234 L 2860 274 L 1480 274 L 1480 234 Q 1480 216 1498 216 Z" fill="#F8F4EC" stroke="#4F46E5" stroke-width="1.5"/>
+      <rect x="1500" y="231" width="84" height="28" rx="8" ry="8" fill="#4F46E5" stroke="#4F46E5" stroke-width="1"/>
+      <text x="1542" y="249.3" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">词库 02</text>
+      <text x="1598" y="247" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start">卡片详情弹窗：完整语料、个人例句置顶与原地改拼写</text>
+      <text x="1598" y="265" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="400" fill="#57534E" text-anchor="start">点击任意表达卡片打开 · 集深度查考、个人造句管理、修正拼写与「立即轻练」于一体</text>
+    <g id="Board_L2_Card_Detail_UI_Wireframe">
+      <rect x="1502" y="292" width="540" height="742" rx="16" ry="16" fill="#292524" stroke="#44403C" stroke-width="1.5"/>
+      <text x="2018" y="316" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="600" fill="#E7E5E4" text-anchor="end">✕ 关闭（Esc）</text>
+      <rect x="1520" y="328" width="504" height="688" rx="18" ry="18" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1.5"/>
+      <rect x="1520" y="328" width="504" height="40" rx="14" ry="14" fill="#FAF6F0" stroke="#EFE8DC" stroke-width="1"/>
+      <rect x="1536" y="338" width="58" height="20" rx="6" ry="6" fill="#F6EBDA" stroke="#FDE68A" stroke-width="1"/>
+      <text x="1565" y="352" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="700" fill="#8A4B0F" text-anchor="middle">日常生活</text>
+      <rect x="1600" y="338" width="30" height="20" rx="6" ry="6" fill="#EFE8DC" stroke="none" stroke-width="0"/>
+      <text x="1615" y="352" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="700" fill="#57534E" text-anchor="middle">B2</text>
+      <text x="1640" y="352" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#A8A29E" text-anchor="start">动词短语</text>
+      <text x="1536" y="402" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="24" font-weight="800" fill="#1C1917" text-anchor="start">come into view</text>
+      <rect x="1922" y="380" width="86" height="26" rx="8" ry="8" fill="#F3ECE1" stroke="#DFD5C5" stroke-width="1"/>
+      <text x="1965" y="397" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="600" fill="#57534E" text-anchor="middle">✎ 编辑表达</text>
+      <rect x="1536" y="414" width="126" height="24" rx="7" ry="7" fill="#F3ECE1" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="1599" y="430" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.8" font-weight="600" fill="#57534E" text-anchor="middle">US /kʌm ˈɪntu vjuː/ 🔊</text>
+      <rect x="1670" y="414" width="126" height="24" rx="7" ry="7" fill="#F3ECE1" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="1733" y="430" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.8" font-weight="600" fill="#57534E" text-anchor="middle">UK /kʌm ˈɪntə vjuː/ 🔊</text>
+      <rect x="1536" y="450" width="472" height="118" rx="12" ry="12" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="1548" y="470" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="700" fill="#8A4B0F" text-anchor="start">核心中文释义</text>
+      <text x="1548" y="492" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="14.5" font-weight="700" fill="#1C1917" text-anchor="start">进入视野；映入眼帘；逐渐显现</text>
+      <line x1="1548" y1="504" x2="1996" y2="504" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="1548" y="524" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="400" fill="#57534E" text-anchor="start">🇬🇧 英文释义：to become visible; to appear in sight.  🔊</text>
+      <text x="1548" y="548" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="400" fill="#78716C" text-anchor="start">✨ 语感：常描绘行进或转角后景物慢慢浮现的画面感。</text>
+      <text x="1536" y="588" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="700" fill="#57534E" text-anchor="start">📚 高频地道搭配（点击单条即朗读）</text>
+      <rect x="1536" y="598" width="230" height="44" rx="10" ry="10" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="1546" y="616" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#1C1917" text-anchor="start">slowly come into view 🔊</text>
+      <text x="1546" y="632" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#78716C" text-anchor="start">缓缓映入眼帘</text>
+      <rect x="1778" y="598" width="230" height="44" rx="10" ry="10" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="1788" y="616" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#1C1917" text-anchor="start">suddenly come into view 🔊</text>
+      <text x="1788" y="632" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#78716C" text-anchor="start">突然出现在视野中</text>
+      <rect x="1536" y="658" width="212" height="28" rx="8" ry="8" fill="#F3ECE1" stroke="#EAE2D6" stroke-width="1"/>
+      <rect x="1539" y="661" width="104" height="22" rx="6" ry="6" fill="#FFFEFA" stroke="#E7DFD2" stroke-width="1"/>
+      <text x="1591" y="676" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#8A4B0F" text-anchor="middle">⭐ 我的例句 (2)</text>
+      <text x="1694" y="676" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#78716C" text-anchor="middle">系统参考 (2)</text>
+      <rect x="1536" y="694" width="472" height="118" rx="12" ry="12" fill="#FAF6F0" stroke="#F59E0B" stroke-width="1.25"/>
+      <rect x="1548" y="704" width="70" height="18" rx="5" ry="5" fill="#FEF3C7" stroke="#FDE68A" stroke-width="1"/>
+      <text x="1583" y="717" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.5" font-weight="700" fill="#92400E" text-anchor="middle">置顶主力句</text>
+      <text x="1996" y="717" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="600" fill="#B45309" text-anchor="end">⭐ 已置顶 · 🗑 移出 · 🔊</text>
+      <text x="1548" y="742" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="11.5" font-weight="600" fill="#1C1917" text-anchor="start">“As we reached the top of the hill, the lake slowly came into view.”</text>
+      <text x="1548" y="764" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="400" fill="#57534E" text-anchor="start">当我们到达山顶时，美丽的湖泊慢慢进入视野。</text>
+      <rect x="1548" y="776" width="448" height="26" rx="7" ry="7" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="1560" y="793" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="600" fill="#78716C" text-anchor="start">▾ 查看原句与 AI 点评（92分 · 含润色对照与造句背景）</text>
+      <rect x="1536" y="822" width="472" height="56" rx="10" ry="10" fill="#FDFBF7" stroke="#EAE2D6" stroke-width="1"/>
+      <rect x="1548" y="830" width="56" height="16" rx="5" ry="5" fill="#F3ECE1" stroke="#E5DDD0" stroke-width="1"/>
+      <text x="1576" y="841.5" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9" font-weight="600" fill="#57534E" text-anchor="middle">我的例句</text>
+      <text x="1996" y="842" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="500" fill="#78716C" text-anchor="end">☆ 置顶 · 🗑 移出 · 🔊</text>
+      <text x="1548" y="863" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="10.8" font-weight="600" fill="#292524" text-anchor="start">“The tall buildings came into view after the fog cleared.”  雾散后高楼逐渐映入眼帘。</text>
+      <rect x="1536" y="888" width="472" height="54" rx="10" ry="10" fill="#F6EBDA" stroke="#FDE68A" stroke-width="1"/>
+      <text x="1548" y="908" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="700" fill="#92400E" text-anchor="start">💡 助记小妙招</text>
+      <text x="1548" y="928" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#78350F" text-anchor="start">字面即「走进（come into）视线（view）」，联想爬山转弯后风景展开。</text>
+      <line x1="1536" y1="956" x2="2008" y2="956" stroke="#EFE8DC" stroke-width="1"/>
+      <text x="1536" y="988" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="500" fill="#78716C" text-anchor="start">复习周期：3 天后到期</text>
+      <rect x="1848" y="968" width="160" height="34" rx="10" ry="10" fill="#D97706" stroke="#B45309" stroke-width="1"/>
+      <text x="1928" y="989" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">📅 立即轻练这个表达</text>
+      <g id="Pin_1">
+        <circle cx="1964" cy="378" r="11" fill="#4F46E5" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="1964" y="382" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <g id="Pin_2">
+        <circle cx="1700" cy="664" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="1700" y="668" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <g id="Pin_3">
+        <circle cx="1954" cy="712" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="1954" y="716" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <g id="Pin_4">
+        <circle cx="1984" cy="789" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="1984" y="793" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+      <g id="Pin_5">
+        <circle cx="1928" cy="966" r="11" fill="#DC2626" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="1928" y="970" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">5</text>
+      </g>
+    </g>
+    <g id="Board_L2_Card_Detail_Spec_Panel">
+      <rect x="2064" y="292" width="774" height="742" rx="16" ry="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+      <text x="2082" y="320" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">产品交互逻辑与设计说明</text>
+      <line x1="2080" y1="332" x2="2822" y2="332" stroke="#E2E8F0" stroke-width="1"/>
+      <rect x="2080" y="346" width="742" height="92" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_1">
+        <circle cx="2098" cy="366" r="11" fill="#4F46E5" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="2098" y="370" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <text x="2116" y="370" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">顶部「编辑表达」：拼写与释义随时原地修正</text>
+      <text x="2116" y="392" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">入口：任何时候发现导入拼写错、或想补写个人理解的中文释义，点右上角即原地展开表单。</text>
+      <text x="2116" y="412" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">醒目提示：若卡片处于「拼写待确认」状态，该按钮会自动高亮成暖琥珀色，引导优先修复。</text>
+      <rect x="2080" y="450" width="742" height="92" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_2">
+        <circle cx="2098" cy="470" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="2098" y="474" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <text x="2116" y="474" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">例句双标签：有「我的例句」默认优先展示</text>
+      <text x="2116" y="496" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">设计：把用户自己造过的句子和系统参考例句分标签管理，只要有个人造句就默认落到「我的例句」。</text>
+      <text x="2116" y="516" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">划词联动：无论个人句还是系统句，点句中任意生词都能查词并一键收录。</text>
+      <rect x="2080" y="554" width="742" height="92" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_3">
+        <circle cx="2098" cy="574" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="2098" y="578" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <text x="2116" y="578" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">置顶主力句 ⭐ &amp; 移出自动回退系统例句</text>
+      <text x="2116" y="600" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">掌控感：多条个人造句可点星标置顶 1 条，作为后续轻练填空/拼句与翻卡速记的优先出题句。</text>
+      <text x="2116" y="620" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">安全退路：移出全部个人例句后，系统自动恢复使用系统例句出题，不会变空白。</text>
+      <rect x="2080" y="658" width="742" height="92" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_4">
+        <circle cx="2098" cy="678" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="2098" y="682" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+      <text x="2116" y="682" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">折叠 AI 点评抽屉：随时回看原句与润色对照</text>
+      <text x="2116" y="704" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">复盘：每条已保存的个人例句下方可原地展开当时的 AI 评分、原句对比与润色解析，不占主视野。</text>
+      <text x="2116" y="724" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">聚焦：详情页只保留「我的例句」与「系统参考」两类清晰例句，无多余中间态干扰。</text>
+      <rect x="2080" y="762" width="742" height="92" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_5">
+        <circle cx="2098" cy="782" r="11" fill="#DC2626" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="2098" y="786" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">5</text>
+      </g>
+      <text x="2116" y="786" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">底部「立即轻练这个表达」：一键插队特训</text>
+      <text x="2116" y="808" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">路径：看完详情想趁热练一句，点右下角直接跳去复习中心，把这张卡置顶为本轮第 1 题。</text>
+      <text x="2116" y="828" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">闭环：练完立刻恢复正常艾宾浩斯队列排序，不打乱全局计划。</text>
+      <rect x="2080" y="870" width="742" height="146" rx="10" ry="10" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1"/>
+      <text x="2094" y="894" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#3730A3" text-anchor="start">💡 产品设计意图（Why）：为什么详情页不做成只读静态词典？</text>
+      <text x="2094" y="916" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#4338CA" text-anchor="start">• 静态词典看完就关，和后续练习割裂；</text>
+      <text x="2094" y="937" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#4338CA" text-anchor="start">• NativeFlow 的详情页是“个人语料工作台”：既能修拼写、管理最顺手的置顶造句，</text>
+      <text x="2094" y="958" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#4338CA" text-anchor="start">  又能一键跳进今日轻练特训，让「查词 → 沉淀个人句 → 强化输出」成为一条顺滑闭环。</text>
+    </g>
+  </g>
+  <g id="Board_L1B_Library_Fallbacks">
+      <rect x="2920" y="216" width="1380" height="840" rx="18" ry="18" fill="#FDFCFA" stroke="#D97706" stroke-width="2"/>
+    <path d="M 2938 216 L 4282 216 Q 4300 216 4300 234 L 4300 274 L 2920 274 L 2920 234 Q 2920 216 2938 216 Z" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
+      <rect x="2940" y="231" width="84" height="28" rx="8" ry="8" fill="#D97706" stroke="#D97706" stroke-width="1"/>
+      <text x="2982" y="249.3" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">词库 01/02-B</text>
+      <text x="3038" y="247" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start">配套兜底：筛选空态与详情页原地修正拼写表单</text>
+      <text x="3038" y="265" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="400" fill="#57534E" text-anchor="start">紧邻列表与详情 · 找不到卡一键重置 · 改拼写绝不丢失个人例句与复习进度</text>
+    <g id="Board_L1B_Library_Fallbacks_UI_Wireframe">
+      <rect x="2942" y="292" width="540" height="742" rx="16" ry="16" fill="#FAF6F0" stroke="#E5DDD0" stroke-width="1.5"/>
+      <rect x="2958" y="310" width="508" height="250" rx="16" ry="16" fill="#FFFEFA" stroke="#D97706" stroke-width="1.5" stroke-dasharray="6,4"/>
+      <rect x="2974" y="324" width="198" height="22" rx="6" ry="6" fill="#FEF3C7" stroke="#F59E0B" stroke-width="1"/>
+      <text x="3073" y="339" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#92400E" text-anchor="middle">兜底 A：筛选无匹配 / 空词库态</text>
+      <text x="3212" y="400" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="28" font-weight="400" fill="#A8A29E" text-anchor="middle">📖</text>
+      <text x="3212" y="432" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="14.5" font-weight="700" fill="#292524" text-anchor="middle">没有找到匹配的表达卡片</text>
+      <text x="3212" y="456" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="400" fill="#78716C" text-anchor="middle">尝试更换搜索词或重置筛选条件，也可以立刻录入一条新表达！</text>
+      <rect x="3096" y="484" width="108" height="34" rx="10" ry="10" fill="#F3ECE1" stroke="#E5DDD0" stroke-width="1"/>
+      <text x="3150" y="505" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="600" fill="#292524" text-anchor="middle">重置筛选</text>
+      <rect x="3218" y="484" width="114" height="34" rx="10" ry="10" fill="#D97706" stroke="#B45309" stroke-width="1"/>
+      <text x="3275" y="505" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">录入新表达</text>
+      <g id="Pin_1">
+        <circle cx="3434" cy="336" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3434" y="340" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <rect x="2958" y="580" width="508" height="436" rx="16" ry="16" fill="#FFFEFA" stroke="#4F46E5" stroke-width="1.5"/>
+      <rect x="2974" y="594" width="240" height="22" rx="6" ry="6" fill="#EEF2FF" stroke="#818CF8" stroke-width="1"/>
+      <text x="3094" y="609" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#3730A3" text-anchor="middle">兜底 B：详情页原地修改拼写与重拉语料</text>
+      <rect x="2974" y="630" width="476" height="368" rx="14" ry="14" fill="#FAF6F0" stroke="#DFD5C5" stroke-width="1.25"/>
+      <text x="2988" y="654" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="700" fill="#1C1917" text-anchor="start">修改地道表达与释义（保留全部个人例句与复习进度）</text>
+      <text x="3436" y="654" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="600" fill="#78716C" text-anchor="end">✕</text>
+      <text x="2988" y="684" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="600" fill="#78716C" text-anchor="start">英文表达</text>
+      <rect x="2988" y="692" width="218" height="36" rx="10" ry="10" fill="#FFFEFA" stroke="#D97706" stroke-width="1.5"/>
+      <text x="3000" y="714" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="12.5" font-weight="700" fill="#1C1917" text-anchor="start">come into view</text>
+      <text x="3218" y="684" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="600" fill="#78716C" text-anchor="start">中文释义（留空则由 AI 自动补全）</text>
+      <rect x="3218" y="692" width="218" height="36" rx="10" ry="10" fill="#FFFEFA" stroke="#D6C7B2" stroke-width="1"/>
+      <text x="3230" y="714" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="400" fill="#78716C" text-anchor="start">进入视野（可选）</text>
+      <rect x="2988" y="744" width="448" height="58" rx="10" ry="10" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1"/>
+      <text x="3000" y="766" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="700" fill="#9F1239" text-anchor="start">⚠ 若 AI 仍未能识别该拼写（例如极生僻专有名词或仍敲错）：</text>
+      <text x="3000" y="788" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#BE123C" text-anchor="start">提示检查英文拼写后再试，或直接点「仅保存文字」保留自定义词条。</text>
+      <rect x="3096" y="822" width="122" height="36" rx="9" ry="9" fill="#FFFEFA" stroke="#D6C7B2" stroke-width="1.25"/>
+      <text x="3157" y="844" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="600" fill="#292524" text-anchor="middle">✓ 仅保存文字</text>
+      <rect x="3230" y="822" width="206" height="36" rx="9" ry="9" fill="#D97706" stroke="#B45309" stroke-width="1"/>
+      <text x="3333" y="844" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">✨ 保存并重拉音标与例句</text>
+      <rect x="2988" y="876" width="448" height="106" rx="10" ry="10" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+      <text x="3000" y="900" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#065F46" text-anchor="start">✓ 无损修改承诺：</text>
+      <text x="3000" y="922" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="400" fill="#047857" text-anchor="start">• 原有艾宾浩斯复习周期与历史记录 100% 保留不重置</text>
+      <text x="3000" y="944" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="400" fill="#047857" text-anchor="start">• 已保存的「我的例句」保留英文原句，缺中文翻译的顺手自动补译</text>
+      <text x="3000" y="966" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="400" fill="#047857" text-anchor="start">• 修改「拼写待确认」卡片时自动清空占位字，省去手动删字</text>
+      <g id="Pin_2">
+        <circle cx="3434" cy="772" r="11" fill="#E11D48" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3434" y="776" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <g id="Pin_3">
+        <circle cx="3333" cy="866" r="11" fill="#4F46E5" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3333" y="870" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+    </g>
+    <g id="Board_L1B_Library_Fallbacks_Spec_Panel">
+      <rect x="3504" y="292" width="774" height="742" rx="16" ry="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+      <text x="3522" y="320" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">列表与详情边界兜底（简明对照）</text>
+      <line x1="3520" y1="332" x2="4262" y2="332" stroke="#E2E8F0" stroke-width="1"/>
+      <rect x="3520" y="346" width="742" height="110" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_1">
+        <circle cx="3538" cy="366" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3538" y="370" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <text x="3556" y="370" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">筛选无结果 / 全库为空 → 双出口不死胡同</text>
+      <text x="3556" y="392" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：搜不到关键词，或组合勾选了「已掌握 + #职场」导致结果为 0。</text>
+      <text x="3556" y="412" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兜底：同时给出「重置筛选」（一键清空搜索与标签）和「录入新表达」两个明确出口。</text>
+      <text x="3556" y="432" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">细节：只有存在筛选条件时才显示「重置筛选」，全库真为空时聚焦引导录入。</text>
+      <rect x="3520" y="470" width="742" height="110" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_2">
+        <circle cx="3538" cy="490" r="11" fill="#E11D48" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3538" y="494" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <text x="3556" y="494" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">修改拼写后 AI 仍无法识别 / 网络波动 → 不锁死保存</text>
+      <text x="3556" y="516" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：用户改的是公司内部缩写、专有名词，或重拉音标时网络超时。</text>
+      <text x="3556" y="536" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兜底：明确提示无法识别原因，不擅自覆盖旧数据，同时保留「仅保存文字」退路让用户能自主保存。</text>
+      <rect x="3520" y="594" width="742" height="110" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_3">
+        <circle cx="3538" cy="614" r="11" fill="#4F46E5" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3538" y="618" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <text x="3556" y="618" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">修正表达与释义 → 双按钮分层 &amp; 资产零丢失</text>
+      <text x="3556" y="640" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">仅保存文字：纯本地保存，适合微调释义或大小写，0 耗时、不消耗 AI 次数。</text>
+      <text x="3556" y="660" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">保存并重拉：补全音标/释义/系统例句，同时顺手补全无中文的个人例句译文（绝不改写英文原句）。</text>
+      <rect x="3520" y="718" width="742" height="110" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_4">
+        <circle cx="3538" cy="738" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3538" y="742" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+      <text x="3556" y="742" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">删除卡片跨模块联动清洗</text>
+      <text x="3556" y="764" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：用户在表达库删除了一张卡片。</text>
+      <text x="3556" y="784" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兜底：顶部弹出温和提示条，并自动把该卡从今日轻练和翻卡速记的待复习队列中剔除，绝不留脏引用。</text>
+      <rect x="3520" y="850" width="742" height="166" rx="10" ry="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
+      <text x="3534" y="874" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#92400E" text-anchor="start">📌 为什么详情页提供「仅保存文字」与「保存并重拉」两个按钮？</text>
+      <text x="3534" y="896" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#78350F" text-anchor="start">• 区分两种真实意图：有时用户只是想把中文意思改成自己更顺眼的说法，没必要重新花时间等 AI 覆盖全卡；</text>
+      <text x="3534" y="917" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#78350F" text-anchor="start">• 而当导入拼写敲错、或批量导入跳过了 AI 补全时，一键「保存并重拉」能立刻把整张卡补成完整形态。</text>
+    </g>
+  </g>
+  <g id="Board_L3_Import_Upload_Preview">
+      <rect x="40" y="1096" width="1380" height="840" rx="18" ry="18" fill="#FDFCFA" stroke="#059669" stroke-width="2"/>
+    <path d="M 58 1096 L 1402 1096 Q 1420 1096 1420 1114 L 1420 1154 L 40 1154 L 40 1114 Q 40 1096 58 1096 Z" fill="#F8F4EC" stroke="#059669" stroke-width="1.5"/>
+      <rect x="60" y="1111" width="84" height="28" rx="8" ry="8" fill="#059669" stroke="#059669" stroke-width="1"/>
+      <text x="102" y="1129.3" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">词库 03</text>
+      <text x="158" y="1127" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start">Excel / CSV 批量导入：模板下载、解析预览与行内改拼写</text>
+      <text x="158" y="1145" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="400" fill="#57534E" text-anchor="start">支持仅填 1 列英文表达批量导入 · 导入前可直接在预览表内修拼写、删多余行、开关 AI 自动补全</text>
+    <g id="Board_L3_Import_Upload_Preview_UI_Wireframe">
+      <rect x="62" y="1172" width="540" height="742" rx="16" ry="16" fill="#292524" stroke="#44403C" stroke-width="1.5"/>
+      <rect x="78" y="1192" width="508" height="704" rx="18" ry="18" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1.5"/>
+      <text x="96" y="1222" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="16" font-weight="800" fill="#1C1917" text-anchor="start">导入词库数据</text>
+      <text x="96" y="1240" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#78716C" text-anchor="start">支持 Excel / CSV 批量新增表达，或通过 JSON 恢复完整备份</text>
+      <text x="566" y="1224" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="14" font-weight="600" fill="#78716C" text-anchor="end">✕</text>
+      <line x1="78" y1="1252" x2="586" y2="1252" stroke="#EFE8DC" stroke-width="1"/>
+      <rect x="96" y="1264" width="326" height="30" rx="9" ry="9" fill="#F3ECE1" stroke="#EAE2D6" stroke-width="1"/>
+      <rect x="99" y="1267" width="162" height="24" rx="7" ry="7" fill="#FFFEFA" stroke="#E7DFD2" stroke-width="1"/>
+      <text x="180" y="1283" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="700" fill="#1C1917" text-anchor="middle">📊 Excel / CSV 批量导入</text>
+      <text x="342" y="1283" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="500" fill="#78716C" text-anchor="middle">📦 JSON 完整备份恢复</text>
+      <rect x="96" y="1306" width="472" height="54" rx="10" ry="10" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="108" y="1326" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="700" fill="#1C1917" text-anchor="start">只需填「地道表达」即可批量导入</text>
+      <text x="108" y="1346" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#78716C" text-anchor="start">留空音标/释义/例句自动 AI 补全；支持直接回导导出的 .xlsx 表</text>
+      <rect x="430" y="1318" width="128" height="30" rx="8" ry="8" fill="#FFFEFA" stroke="#D6C7B2" stroke-width="1"/>
+      <text x="494" y="1337" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="700" fill="#292524" text-anchor="middle">⬇ 下载导入模板</text>
+      <text x="96" y="1384" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="700" fill="#1C1917" text-anchor="start">my_vocab.xlsx · 识别 12 条 ·</text>
+      <text x="246" y="1384" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="700" fill="#047857" text-anchor="start">新增 10 条</text>
+      <text x="304" y="1384" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="600" fill="#92400E" text-anchor="start">· 待补全 8 条 · 已有 2 条</text>
+      <text x="568" y="1384" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="600" fill="#78716C" text-anchor="end">↻ 重新选文件</text>
+      <rect x="96" y="1396" width="472" height="286" rx="12" ry="12" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1.25"/>
+      <rect x="96" y="1396" width="472" height="24" rx="8" ry="8" fill="#FAF6F0" stroke="#EFE8DC" stroke-width="1"/>
+      <text x="108" y="1412" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="500" fill="#78716C" text-anchor="start">提示：发现拼写有误可直接点击行内修改或删除，无需回到 Excel 重改</text>
+      <rect x="96" y="1420" width="472" height="26" fill="#F5EFE6" stroke="#E5D9C8" stroke-width="1"/>
+      <text x="108" y="1437" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#57534E" text-anchor="start">地道表达</text>
+      <text x="252" y="1437" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#57534E" text-anchor="start">中文释义</text>
+      <text x="368" y="1437" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#57534E" text-anchor="start">分类</text>
+      <text x="426" y="1437" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#57534E" text-anchor="start">导入处理</text>
+      <text x="558" y="1437" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#57534E" text-anchor="end">删</text>
+      <text x="108" y="1468" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="11.2" font-weight="700" fill="#1C1917" text-anchor="start">ring a bell ✎</text>
+      <text x="252" y="1468" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#B45309" text-anchor="start">AI 自动补全</text>
+      <text x="368" y="1468" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#78716C" text-anchor="start">日常</text>
+      <text x="426" y="1468" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="600" fill="#047857" text-anchor="start">新增·补音标/释义</text>
+      <text x="558" y="1468" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#A8A29E" text-anchor="end">🗑</text>
+      <line x1="96" y1="1483" x2="568" y2="1483" stroke="#EFE8DC" stroke-width="1"/>
+      <rect x="104" y="1491" width="134" height="23" rx="6" ry="6" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
+      <text x="112" y="1506" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="11" font-weight="700" fill="#1C1917" text-anchor="start">come into view</text>
+      <text x="243" y="1506" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#059669" text-anchor="start">✓</text>
+      <text x="260" y="1506" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#292524" text-anchor="start">进入视野</text>
+      <text x="368" y="1506" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#78716C" text-anchor="start">日常</text>
+      <text x="426" y="1506" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="600" fill="#047857" text-anchor="start">新增·补音标/例句</text>
+      <text x="558" y="1506" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#A8A29E" text-anchor="end">🗑</text>
+      <line x1="96" y1="1523" x2="568" y2="1523" stroke="#EFE8DC" stroke-width="1"/>
+      <rect x="97" y="1524" width="470" height="40" fill="#FAF8F5" stroke="none" stroke-width="0"/>
+      <text x="108" y="1548" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="11" font-weight="600" fill="#A8A29E" text-anchor="start">play it by ear</text>
+      <text x="252" y="1548" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#A8A29E" text-anchor="start">—</text>
+      <text x="368" y="1548" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#A8A29E" text-anchor="start">日常</text>
+      <text x="426" y="1548" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="600" fill="#B45309" text-anchor="start">已有·合并 1 条例句</text>
+      <text x="558" y="1548" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#A8A29E" text-anchor="end">🗑</text>
+      <line x1="96" y1="1565" x2="568" y2="1565" stroke="#EFE8DC" stroke-width="1"/>
+      <rect x="97" y="1566" width="470" height="39" fill="#FAF8F5" stroke="none" stroke-width="0"/>
+      <text x="108" y="1590" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="11" font-weight="600" fill="#A8A29E" text-anchor="start">cut to the chase</text>
+      <text x="252" y="1590" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#A8A29E" text-anchor="start">—</text>
+      <text x="368" y="1590" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#A8A29E" text-anchor="start">职场</text>
+      <text x="426" y="1590" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="500" fill="#78716C" text-anchor="start">已有·自动跳过</text>
+      <text x="558" y="1590" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#A8A29E" text-anchor="end">🗑</text>
+      <line x1="96" y1="1606" x2="568" y2="1606" stroke="#EFE8DC" stroke-width="1"/>
+      <text x="108" y="1632" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="11.2" font-weight="700" fill="#1C1917" text-anchor="start">on cloud nine ✎</text>
+      <text x="252" y="1632" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#292524" text-anchor="start">开心到飞起</text>
+      <text x="368" y="1632" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#78716C" text-anchor="start">日常</text>
+      <text x="426" y="1632" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="600" fill="#047857" text-anchor="start">直接新增</text>
+      <text x="558" y="1632" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#A8A29E" text-anchor="end">🗑</text>
+      <rect x="96" y="1650" width="472" height="32" rx="8" ry="8" fill="#FAF6F0" stroke="#EFE8DC" stroke-width="1"/>
+      <text x="108" y="1670" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.8" font-weight="500" fill="#78716C" text-anchor="start">第 1–10 条 / 共 15 条（确认后全量导入）</text>
+      <rect x="382" y="1656" width="66" height="20" rx="5" ry="5" fill="#FFFEFA" stroke="#DFD5C5" stroke-width="1"/>
+      <text x="415" y="1669.5" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.5" font-weight="600" fill="#57534E" text-anchor="middle">每页 10 条 ▾</text>
+      <rect x="456" y="1656" width="22" height="20" rx="5" ry="5" fill="#FFFEFA" stroke="#DFD5C5" stroke-width="1"/>
+      <text x="467" y="1670" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="700" fill="#A8A29E" text-anchor="middle">‹</text>
+      <text x="506" y="1670" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.8" font-weight="600" fill="#44403C" text-anchor="middle">1 / 2</text>
+      <rect x="534" y="1656" width="22" height="20" rx="5" ry="5" fill="#FFFEFA" stroke="#DFD5C5" stroke-width="1"/>
+      <text x="545" y="1670" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="700" fill="#57534E" text-anchor="middle">›</text>
+      <rect x="96" y="1692" width="472" height="114" rx="10" ry="10" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
+      <rect x="108" y="1708" width="14" height="14" rx="3" ry="3" fill="#D97706" stroke="#B45309" stroke-width="1"/>
+      <text x="115" y="1719" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle">✓</text>
+      <text x="130" y="1719" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#1C1917" text-anchor="start">导入时自动调用 AI 补全缺失的音标、释义与例句翻译（共 8 条）</text>
+      <text x="130" y="1738" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#78716C" text-anchor="start">默认开启，只补中文不改写用户英文原句；也可取消勾选直接秒导</text>
+      <rect x="108" y="1760" width="14" height="14" rx="3" ry="3" fill="#D97706" stroke="#B45309" stroke-width="1"/>
+      <text x="115" y="1771" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle">✓</text>
+      <text x="130" y="1771" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#1C1917" text-anchor="start">遇到词库已存在的表达，合并表格中新增的「我的例句」（共 1 张）</text>
+      <text x="130" y="1790" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#78716C" text-anchor="start">绝不覆盖已有复习进度，增量安全合并</text>
+      <line x1="78" y1="1824" x2="586" y2="1824" stroke="#EFE8DC" stroke-width="1"/>
+      <rect x="288" y="1840" width="70" height="36" rx="10" ry="10" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="323" y="1862" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="600" fill="#57534E" text-anchor="middle">取消</text>
+      <rect x="370" y="1840" width="198" height="36" rx="10" ry="10" fill="#D97706" stroke="#B45309" stroke-width="1"/>
+      <text x="469" y="1862" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">✨ 确认导入并 AI 补全 (11 条)</text>
+      <g id="Pin_1">
+        <circle cx="494" cy="1316" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="494" y="1320" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <g id="Pin_2">
+        <circle cx="242" cy="1510" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="242" y="1514" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <g id="Pin_3">
+        <circle cx="512" cy="1556" r="11" fill="#4F46E5" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="512" y="1560" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <g id="Pin_4">
+        <circle cx="550" cy="1718" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="550" y="1722" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+    </g>
+    <g id="Board_L3_Import_Upload_Preview_Spec_Panel">
+      <rect x="624" y="1172" width="774" height="742" rx="16" ry="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+      <text x="642" y="1200" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">产品交互逻辑与设计说明</text>
+      <line x1="640" y1="1212" x2="1382" y2="1212" stroke="#E2E8F0" stroke-width="1"/>
+      <rect x="640" y="1226" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_1">
+        <circle cx="658" cy="1246" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="658" y="1250" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <text x="676" y="1250" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">极低门槛模板：只填第 1 列「地道表达」也能导</text>
+      <text x="676" y="1272" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">设计：提供一键下载标准 Excel 模板，支持拖拽或点击上传 .xlsx / .csv，单次最多 200 条。</text>
+      <text x="676" y="1292" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兼容：直接支持把从本产品导出的精美 Excel 表在线下改完后再回导，实现闭环整理。</text>
+      <rect x="640" y="1344" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_2">
+        <circle cx="658" cy="1364" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="658" y="1368" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <text x="676" y="1368" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">导入前行内编辑 &amp; 单行移除（防返工）</text>
+      <text x="676" y="1390" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">场景：上传表格预览时才发现某行拼错或混进了一句不想背的词。</text>
+      <text x="676" y="1410" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">交互：点表达文字直接行内改拼写（回车保存），点右侧垃圾桶当场剔除，不用关掉弹窗回 Excel 重改重传。</text>
+      <rect x="640" y="1462" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_3">
+        <circle cx="658" cy="1482" r="11" fill="#4F46E5" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="658" y="1486" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <text x="676" y="1486" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">自动查重 + 个人例句增量合并</text>
+      <text x="676" y="1508" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">识别：自动对比现有词库（忽略大小写与多余空格），重复词默认灰色标记「已有·跳过」。</text>
+      <text x="676" y="1528" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">合并：若重复行里用户新写了「我的例句」，勾选合并即可把新例句并入原卡且保留原复习进度。</text>
+      <rect x="640" y="1580" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_4">
+        <circle cx="658" cy="1600" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="658" y="1604" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+      <text x="676" y="1604" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">「AI 自动补全」默认开启，但允许自主取消</text>
+      <text x="676" y="1626" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">开启：自动补齐音标/释义/例句，并顺手为「只有英文无中文」的例句补全译文（绝不改写英文原句）。</text>
+      <text x="676" y="1646" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">取消：用户想 1 秒先导完可取消勾选；后续在今日轻练由「听原声拼句」与「原地补全」承接。</text>
+      <rect x="640" y="1706" width="742" height="190" rx="10" ry="10" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+      <text x="654" y="1730" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#065F46" text-anchor="start">💡 产品设计意图（Why）：为什么批量导入必须有「预览校验台」？</text>
+      <text x="654" y="1752" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#047857" text-anchor="start">• 传统导入选完文件就直接往词库灌，一旦格式错位、重复导入或拼写有误，用户只能一张张手工删；</text>
+      <text x="654" y="1773" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#047857" text-anchor="start">• 预览台在真正写入前把「新增几条 / 已有几条 / 待补全几条」和每行处理动作摊开给用户确认，</text>
+      <text x="654" y="1794" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#047857" text-anchor="start">  同时允许行内改错和反选 AI 补全，把不确定性消除在入库之前。</text>
+    </g>
+  </g>
+  <g id="Board_L4_Import_Progress_Report">
+      <rect x="1480" y="1096" width="1380" height="840" rx="18" ry="18" fill="#FDFCFA" stroke="#0D9488" stroke-width="2"/>
+    <path d="M 1498 1096 L 2842 1096 Q 2860 1096 2860 1114 L 2860 1154 L 1480 1154 L 1480 1114 Q 1480 1096 1498 1096 Z" fill="#F8F4EC" stroke="#0D9488" stroke-width="1.5"/>
+      <rect x="1500" y="1111" width="84" height="28" rx="8" ry="8" fill="#0D9488" stroke="#0D9488" stroke-width="1"/>
+      <text x="1542" y="1129.3" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">词库 04</text>
+      <text x="1598" y="1127" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start">分批 AI 补全进度条 &amp; 拼写纠偏结果报告页</text>
+      <text x="1598" y="1145" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="400" fill="#57534E" text-anchor="start">每 6 条为一批实时反馈进度 · 若出现拼写自动修正或无法识别的词条，导入后弹出清晰清单供一键跳转修改</text>
+    <g id="Board_L4_Import_Progress_Report_UI_Wireframe">
+      <rect x="1502" y="1172" width="540" height="742" rx="16" ry="16" fill="#292524" stroke="#44403C" stroke-width="1.5"/>
+      <rect x="1518" y="1190" width="508" height="134" rx="16" ry="16" fill="#FFFEFA" stroke="#0D9488" stroke-width="1.5"/>
+      <text x="1534" y="1214" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#0F766E" text-anchor="start">状态 A：导入中（每 6 条分批补全，防止整批超时）</text>
+      <rect x="1534" y="1228" width="476" height="78" rx="12" ry="12" fill="#FAF6F0" stroke="#E5D9C8" stroke-width="1"/>
+      <text x="1548" y="1252" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="600" fill="#292524" text-anchor="start">✨ 正在调用 AI 批量补全音标、释义与地道例句 (6 / 8)...</text>
+      <text x="1996" y="1252" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="700" fill="#78716C" text-anchor="end">75%</text>
+      <rect x="1548" y="1266" width="448" height="8" rx="4" ry="4" fill="#EAE2D6" stroke="none" stroke-width="0"/>
+      <rect x="1548" y="1266" width="336" height="8" rx="4" ry="4" fill="#D97706" stroke="none" stroke-width="0"/>
+      <text x="1548" y="1294" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#78716C" text-anchor="start">导入期间锁定关闭按钮，防止中途误关导致进度丢失</text>
+      <g id="Pin_1">
+        <circle cx="1994" cy="1212" r="11" fill="#0D9488" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="1994" y="1216" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <rect x="1518" y="1342" width="508" height="554" rx="16" ry="16" fill="#FFFEFA" stroke="#D97706" stroke-width="1.5"/>
+      <text x="1536" y="1372" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="800" fill="#1C1917" text-anchor="start">状态 B：导入完成 · 拼写核对报告（仅有异常时展示）</text>
+      <rect x="1536" y="1386" width="472" height="58" rx="12" ry="12" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+      <text x="1550" y="1410" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#065F46" text-anchor="start">✓ 批量导入完成：新增 10 条表达，AI 自动补全 8 条音标与释义，</text>
+      <text x="1550" y="1430" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="600" fill="#047857" text-anchor="start">自动修正拼写 2 条，1 条拼写待确认，合并 1 张已有卡片例句。</text>
+      <text x="1536" y="1472" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="700" fill="#292524" text-anchor="start">已自动修正拼写（2 条）</text>
+      <rect x="1536" y="1482" width="472" height="110" rx="12" ry="12" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="1550" y="1512" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="12" font-weight="400" fill="#A8A29E" text-anchor="start">come imto view</text>
+      <line x1="1550" y1="1508" x2="1644" y2="1508" stroke="#A8A29E" stroke-width="1"/>
+      <text x="1652" y="1512" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#D97706" text-anchor="start">→</text>
+      <text x="1670" y="1512" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="12.2" font-weight="700" fill="#1C1917" text-anchor="start">come into view</text>
+      <text x="1776" y="1512" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="400" fill="#78716C" text-anchor="start">· 进入视野</text>
+      <text x="1994" y="1512" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="700" fill="#B45309" text-anchor="end">查看/修改</text>
+      <line x1="1550" y1="1534" x2="1994" y2="1534" stroke="#EFE8DC" stroke-width="1"/>
+      <text x="1550" y="1564" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="12" font-weight="400" fill="#A8A29E" text-anchor="start">break the ic</text>
+      <line x1="1550" y1="1560" x2="1626" y2="1560" stroke="#A8A29E" stroke-width="1"/>
+      <text x="1634" y="1564" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#D97706" text-anchor="start">→</text>
+      <text x="1652" y="1564" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="12.2" font-weight="700" fill="#1C1917" text-anchor="start">break the ice</text>
+      <text x="1748" y="1564" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="400" fill="#78716C" text-anchor="start">· 打破僵局</text>
+      <text x="1994" y="1564" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="700" fill="#B45309" text-anchor="end">查看/修改</text>
+      <text x="1536" y="1622" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="700" fill="#92400E" text-anchor="start">⚠ 以下 1 条未能识别拼写（已按原样入库，建议手动修正）</text>
+      <rect x="1536" y="1634" width="472" height="64" rx="12" ry="12" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.25"/>
+      <text x="1550" y="1670" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="13.5" font-weight="700" fill="#1C1917" text-anchor="start">asdfgh</text>
+      <text x="1616" y="1670" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#92400E" text-anchor="start">（标为「拼写待确认」· 不污染题库）</text>
+      <rect x="1904" y="1652" width="90" height="28" rx="8" ry="8" fill="#FFFEFA" stroke="#F59E0B" stroke-width="1"/>
+      <text x="1949" y="1670" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="700" fill="#92400E" text-anchor="middle">去修改拼写</text>
+      <rect x="1536" y="1716" width="472" height="92" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="1550" y="1740" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#0F172A" text-anchor="start">📌 若本次导入全部拼写无误：</text>
+      <text x="1550" y="1762" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">跳过此报告页，直接关闭弹窗并在表达库顶部弹出绿色汇总提示条，</text>
+      <text x="1550" y="1782" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">让顺利流程少点一次确认。</text>
+      <rect x="1928" y="1830" width="80" height="36" rx="10" ry="10" fill="#D97706" stroke="#B45309" stroke-width="1"/>
+      <text x="1968" y="1852" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">完成</text>
+      <g id="Pin_2">
+        <circle cx="1994" cy="1508" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="1994" y="1512" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <g id="Pin_3">
+        <circle cx="1949" cy="1644" r="11" fill="#DC2626" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="1949" y="1648" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <g id="Pin_4">
+        <circle cx="1994" cy="1740" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="1994" y="1744" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+    </g>
+    <g id="Board_L4_Import_Progress_Report_Spec_Panel">
+      <rect x="2064" y="1172" width="774" height="742" rx="16" ry="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+      <text x="2082" y="1200" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">产品交互逻辑与设计说明</text>
+      <line x1="2080" y1="1212" x2="2822" y2="1212" stroke="#E2E8F0" stroke-width="1"/>
+      <rect x="2080" y="1226" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_1">
+        <circle cx="2098" cy="1246" r="11" fill="#0D9488" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="2098" y="1250" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <text x="2116" y="1250" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">每 6 条分批补全 + 实时进度反馈</text>
+      <text x="2116" y="1272" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">设计：避免一次发 100 条导致等待过久或整体超时，按每批 6 条稳定推进并实时刷新百分比。</text>
+      <text x="2116" y="1292" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">保护：补全过程中暂时禁用弹窗关闭与 Esc 键，防止手误退出导致数据写一半。</text>
+      <rect x="2080" y="1344" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_2">
+        <circle cx="2098" cy="1364" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="2098" y="1368" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <text x="2116" y="1368" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">一级容错：明显拼写手误自动纠偏 + 原词对照</text>
+      <text x="2116" y="1390" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：如表格里敲错了字母（come imto view）。</text>
+      <text x="2116" y="1410" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">动作：AI 自动修正为标准表达并补齐音标例句，同时在报告中明示「原词 → 修正词」，点「查看/修改」随时可改回。</text>
+      <rect x="2080" y="1462" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_3">
+        <circle cx="2098" cy="1482" r="11" fill="#DC2626" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="2098" y="1486" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <text x="2116" y="1486" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">二级容错：无法辨认乱码绝不瞎猜，一键直达修改</text>
+      <text x="2116" y="1508" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：表格里混入无意义乱码（asdfgh）或截断文本。</text>
+      <text x="2116" y="1528" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">动作：按原样安全入库并标为「拼写待确认」，不生成假释义、不污染公共词库，点「去修改拼写」直接跳详情页修复。</text>
+      <rect x="2080" y="1580" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_4">
+        <circle cx="2098" cy="1600" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="2098" y="1604" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+      <text x="2116" y="1604" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">无异常静默收口（克制打扰）</text>
+      <text x="2116" y="1626" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">原则：只有当本次导入真的发生了「拼写自动修正」或「无法识别词条」时，才停留展示本报告。</text>
+      <text x="2116" y="1646" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">顺畅路径：若所有表达都干净准确，导完直接关闭弹窗并在列表顶弹出一条轻提示即可。</text>
+      <rect x="2080" y="1706" width="742" height="190" rx="10" ry="10" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+      <text x="2094" y="1730" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#115E59" text-anchor="start">💡 为什么纠偏后还要专门给用户看「原词 → 修正词」对照？</text>
+      <text x="2094" y="1752" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#0F766E" text-anchor="start">• 透明可控是建立 AI 信任的关键：如果系统悄悄改了用户写进 Excel 的词却一声不吭，</text>
+      <text x="2094" y="1773" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#0F766E" text-anchor="start">  用户回头在词库搜原词搜不到，会以为“导入丢数据了”；</text>
+      <text x="2094" y="1794" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#0F766E" text-anchor="start">• 给出清晰对照和一键跳转修改入口，既享受自动纠错的省心，又保留 100% 知情权与控制权。</text>
+    </g>
+  </g>
+  <g id="Board_L3B_Import_Fallbacks">
+      <rect x="2920" y="1096" width="1380" height="840" rx="18" ry="18" fill="#FDFCFA" stroke="#E11D48" stroke-width="2"/>
+    <path d="M 2938 1096 L 4282 1096 Q 4300 1096 4300 1114 L 4300 1154 L 2920 1154 L 2920 1114 Q 2920 1096 2938 1096 Z" fill="#FFF1F2" stroke="#E11D48" stroke-width="1.5"/>
+      <rect x="2940" y="1111" width="84" height="28" rx="8" ry="8" fill="#E11D48" stroke="#E11D48" stroke-width="1"/>
+      <text x="2982" y="1129.3" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">词库 03/04-B</text>
+      <text x="3038" y="1127" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start">配套兜底：文件格式拦截、补全超时保留与跨页承接</text>
+      <text x="3038" y="1145" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="400" fill="#57534E" text-anchor="start">紧邻批量导入全链路 · 非法表格拦在门外 · 半途超时不回滚已成数据 · 纠偏撞重自动去重</text>
+    <g id="Board_L3B_Import_Fallbacks_UI_Wireframe">
+      <rect x="2942" y="1172" width="540" height="742" rx="16" ry="16" fill="#FAF6F0" stroke="#E5DDD0" stroke-width="1.5"/>
+      <rect x="2958" y="1190" width="508" height="214" rx="16" ry="16" fill="#FFFEFA" stroke="#E11D48" stroke-width="1.5"/>
+      <rect x="2974" y="1204" width="224" height="22" rx="6" ry="6" fill="#FFF1F2" stroke="#FDA4AF" stroke-width="1"/>
+      <text x="3086" y="1219" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#9F1239" text-anchor="middle">兜底 1：上传前格式 / 体积 / 空表拦截</text>
+      <rect x="2974" y="1240" width="476" height="44" rx="9" ry="9" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1"/>
+      <text x="2986" y="1266" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#9F1239" text-anchor="start">⚠ 请上传 .xlsx 或 .csv 格式的表格文件（单文件上限 6MB）</text>
+      <rect x="2974" y="1292" width="476" height="44" rx="9" ry="9" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1"/>
+      <text x="2986" y="1318" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#9F1239" text-anchor="start">⚠ 未识别到有效英文表达，请确认第 1 列「地道表达」已填写</text>
+      <rect x="2974" y="1344" width="476" height="44" rx="9" ry="9" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="2986" y="1370" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="500" fill="#57534E" text-anchor="start">ℹ 全表均已存在于词库且无新例句时，禁用导入按钮并温和提示</text>
+      <g id="Pin_1">
+        <circle cx="3434" cy="1216" r="11" fill="#E11D48" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3434" y="1220" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <rect x="2958" y="1422" width="508" height="218" rx="16" ry="16" fill="#FFFEFA" stroke="#D97706" stroke-width="1.5"/>
+      <rect x="2974" y="1436" width="240" height="22" rx="6" ry="6" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
+      <text x="3094" y="1451" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#92400E" text-anchor="middle">兜底 2：分批补全中途超时 → 局部保留不白干</text>
+      <rect x="2974" y="1472" width="476" height="72" rx="10" ry="10" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="2986" y="1496" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#1C1917" text-anchor="start">假设 30 条分 5 批补全，第 4 批遇网络波动超时：</text>
+      <text x="2986" y="1520" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="500" fill="#047857" text-anchor="start">• 已成功的 4 批（24 条）完整保留精美释义与例句</text>
+      <rect x="2974" y="1554" width="476" height="70" rx="10" ry="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
+      <text x="2986" y="1578" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#92400E" text-anchor="start">• 超时的那 6 条不会丢弃，先按基础词条入库</text>
+      <text x="2986" y="1602" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#78350F" text-anchor="start">• 汇总提示告知用户“部分表达补全超时，已先保留基础词条”</text>
+      <g id="Pin_2">
+        <circle cx="3434" cy="1448" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3434" y="1452" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <rect x="2958" y="1658" width="508" height="238" rx="16" ry="16" fill="#FFFEFA" stroke="#4F46E5" stroke-width="1.5"/>
+      <rect x="2974" y="1672" width="246" height="22" rx="6" ry="6" fill="#EEF2FF" stroke="#818CF8" stroke-width="1"/>
+      <text x="3097" y="1687" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#3730A3" text-anchor="middle">兜底 3：未补全词条的下游无缝承接</text>
+      <rect x="2974" y="1708" width="476" height="80" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="2986" y="1732" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#0F172A" text-anchor="start">当用户取消「AI 补全」或遇超时产生基础词条时：</text>
+      <text x="2986" y="1754" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="500" fill="#4338CA" text-anchor="start">→ 进「今日轻练」：自动拦截假题，原地弹出「一键补全释义与例句」</text>
+      <text x="2986" y="1774" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="500" fill="#4338CA" text-anchor="start">→ 进「翻卡速记」：隐藏空例句区，屏蔽占位字不污染四选一</text>
+      <rect x="2974" y="1800" width="476" height="78" rx="10" ry="10" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+      <text x="2986" y="1824" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#065F46" text-anchor="start">纠偏后撞重自动去重：</text>
+      <text x="2986" y="1846" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#047857" text-anchor="start">若表格里的 “come imto view” 修正为 “come into view” 后发现词库</text>
+      <text x="2986" y="1866" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#047857" text-anchor="start">已有该词，系统自动去重跳过，防止库里长出两张一样的卡片。</text>
+      <g id="Pin_3">
+        <circle cx="3434" cy="1684" r="11" fill="#4F46E5" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3434" y="1688" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+    </g>
+    <g id="Board_L3B_Import_Fallbacks_Spec_Panel">
+      <rect x="3504" y="1172" width="774" height="742" rx="16" ry="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+      <text x="3522" y="1200" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">批量导入边界兜底（简明对照）</text>
+      <line x1="3520" y1="1212" x2="4262" y2="1212" stroke="#E2E8F0" stroke-width="1"/>
+      <rect x="3520" y="1226" width="742" height="110" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_1">
+        <circle cx="3538" cy="1246" r="11" fill="#E11D48" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3538" y="1250" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <text x="3556" y="1250" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">格式不对 / 超 6MB / 空表 / 全重复 → 前置拦截</text>
+      <text x="3556" y="1272" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：拖入图片/PDF、超大文件、第 1 列为空、或表格里全都是词库已有表达。</text>
+      <text x="3556" y="1292" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兜底：弹窗顶部红色轻提示明确说出原因与修复指引，绝不默默失败或导入空白垃圾卡。</text>
+      <rect x="3520" y="1350" width="742" height="110" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_2">
+        <circle cx="3538" cy="1370" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3538" y="1374" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <text x="3556" y="1374" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">补全中途某批超时 → 已成功不回滚，失败项留底</text>
+      <text x="3556" y="1396" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：一次导 50 条，中间某 1 批遇到模型拥堵或网络闪断。</text>
+      <text x="3556" y="1416" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兜底：前面补好的表达照常保存，超时那批先保留英文词条入库并明示告知，绝不整单作废让用户白等。</text>
+      <rect x="3520" y="1474" width="742" height="110" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_3">
+        <circle cx="3538" cy="1494" r="11" fill="#4F46E5" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3538" y="1498" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <text x="3556" y="1498" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">取消 AI 补全后的全链路承接</text>
+      <text x="3556" y="1520" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：用户为求速度取消了导入时的 AI 补全，产生仅含英文的词卡。</text>
+      <text x="3556" y="1540" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兜底：词库列表标「待补充」，进今日轻练可原地一键补全，进翻卡自动隐藏占位字，全产品零穿帮。</text>
+      <rect x="3520" y="1598" width="742" height="110" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_4">
+        <circle cx="3538" cy="1618" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3538" y="1622" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+      <text x="3556" y="1622" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">拼写纠偏后二次撞重去重</text>
+      <text x="3556" y="1644" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：导入的错拼词经 AI 纠偏为标准拼写后，恰好与现有词库或同表另一行重复。</text>
+      <text x="3556" y="1664" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兜底：二次比对去重并跳过，保证表达库始终保持「一词一卡」的整洁度。</text>
+      <rect x="3520" y="1730" width="742" height="166" rx="10" ry="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
+      <text x="3534" y="1754" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#92400E" text-anchor="start">📌 批量导入的健壮性原则</text>
+      <text x="3534" y="1776" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#78350F" text-anchor="start">• 宽进严保：允许用户只填一列乱序英文就导进来，但每一步都帮用户兜住拼写、重复和超时；</text>
+      <text x="3534" y="1797" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#78350F" text-anchor="start">• 绝不丢数：即使部分网络失败也先保住基础词条，后续在详情页或复习页随时可一键补齐。</text>
+    </g>
+  </g>
+  <g id="Board_L5_Export_Menu">
+      <rect x="40" y="1976" width="1380" height="840" rx="18" ry="18" fill="#FDFCFA" stroke="#D97706" stroke-width="2"/>
+    <path d="M 58 1976 L 1402 1976 Q 1420 1976 1420 1994 L 1420 2034 L 40 2034 L 40 1994 Q 40 1976 58 1976 Z" fill="#F8F4EC" stroke="#D97706" stroke-width="1.5"/>
+      <rect x="60" y="1991" width="84" height="28" rx="8" ry="8" fill="#D97706" stroke="#D97706" stroke-width="1"/>
+      <text x="102" y="2009.3" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">词库 05</text>
+      <text x="158" y="2007" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start">一键多格式导出：Anki 词包 / 精美 Excel 表 / JSON 全量备份</text>
+      <text x="158" y="2025" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="400" fill="#57534E" text-anchor="start">满足不同学习习惯与数据主权诉求 · 导出即下载，无需繁琐配置</text>
+    <g id="Board_L5_Export_Menu_UI_Wireframe">
+      <rect x="62" y="2052" width="540" height="742" rx="16" ry="16" fill="#FAF6F0" stroke="#E5DDD0" stroke-width="1.5"/>
+      <text x="82" y="2090" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="17" font-weight="800" fill="#1C1917" text-anchor="start">我的地道表达卡片库</text>
+      <rect x="308" y="2070" width="98" height="30" rx="9" ry="9" fill="#F6EBDA" stroke="#D97706" stroke-width="1.5"/>
+      <text x="357" y="2089" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="700" fill="#8A4B0F" text-anchor="middle">⬇ 导出词库 ▴</text>
+      <rect x="412" y="2070" width="76" height="30" rx="9" ry="9" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="450" y="2089" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="500" fill="#57534E" text-anchor="middle">⬆ 导入数据</text>
+      <rect x="494" y="2070" width="88" height="30" rx="9" ry="9" fill="#D97706" stroke="#B45309" stroke-width="1"/>
+      <text x="538" y="2089" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">+ 录入表达</text>
+      <rect x="212" y="2110" width="370" height="266" rx="16" ry="16" fill="#FFFEFA" stroke="#D97706" stroke-width="1.5"/>
+      <rect x="224" y="2124" width="346" height="74" rx="12" ry="12" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="240" y="2150" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.5" font-weight="700" fill="#1C1917" text-anchor="start">📄 Anki 词包格式 (.txt)</text>
+      <text x="240" y="2170" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#78716C" text-anchor="start">制表符分隔 · 含正反面音标/释义/例句/造句</text>
+      <text x="240" y="2188" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="500" fill="#B45309" text-anchor="start">适用：习惯在 Anki 客户端里同步刷卡的重度学习者</text>
+      <rect x="224" y="2206" width="346" height="74" rx="12" ry="12" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.25"/>
+      <text x="240" y="2232" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.5" font-weight="700" fill="#065F46" text-anchor="start">📊 Excel 词库表 (.xlsx)  · 最常用</text>
+      <text x="240" y="2252" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#047857" text-anchor="start">精美排版样式 · 含我的例句、熟练度与表头筛选</text>
+      <text x="240" y="2270" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="500" fill="#047857" text-anchor="start">适用：电脑端批量整理、打印背诵，改完还能直接回导</text>
+      <rect x="224" y="2288" width="346" height="74" rx="12" ry="12" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="240" y="2314" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.5" font-weight="700" fill="#1C1917" text-anchor="start">💾 完整数据备份 (.json)</text>
+      <text x="240" y="2334" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#78716C" text-anchor="start">全量卡片 + 复习周期 + 历史造句与 AI 点评</text>
+      <text x="240" y="2352" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="500" fill="#57534E" text-anchor="start">适用：跨设备无损迁移或定期留存个人学习档案</text>
+      <rect x="80" y="2402" width="504" height="240" rx="16" ry="16" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1.5"/>
+      <text x="96" y="2428" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="700" fill="#065F46" text-anchor="start">📊 导出 Excel 文件预览（nativeflow-cards-2026-12-11.xlsx）</text>
+      <rect x="96" y="2442" width="472" height="28" rx="6" ry="6" fill="#1C1917" stroke="none" stroke-width="0"/>
+      <text x="106" y="2460" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="700" fill="#FEF3C7" text-anchor="start">地道表达</text>
+      <text x="208" y="2460" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="700" fill="#FEF3C7" text-anchor="start">中文释义</text>
+      <text x="308" y="2460" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="700" fill="#FEF3C7" text-anchor="start">场景</text>
+      <text x="354" y="2460" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="700" fill="#FEF3C7" text-anchor="start">我的例句（置顶优先）</text>
+      <text x="518" y="2460" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="700" fill="#FEF3C7" text-anchor="start">熟练度</text>
+      <rect x="96" y="2470" width="472" height="34" fill="#FAF6F0" stroke="#EFE8DC" stroke-width="1"/>
+      <text x="106" y="2491" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="10.5" font-weight="700" fill="#1C1917" text-anchor="start">come into view</text>
+      <text x="208" y="2491" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#292524" text-anchor="start">进入视野</text>
+      <text x="308" y="2491" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#78716C" text-anchor="start">日常</text>
+      <text x="354" y="2491" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#57534E" text-anchor="start">As we reached the top...</text>
+      <text x="518" y="2491" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="600" fill="#B45309" text-anchor="start">学习中</text>
+      <rect x="96" y="2504" width="472" height="34" fill="#FFFEFA" stroke="#EFE8DC" stroke-width="1"/>
+      <text x="106" y="2525" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="10.5" font-weight="700" fill="#1C1917" text-anchor="start">cut to the chase</text>
+      <text x="208" y="2525" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#292524" text-anchor="start">开门见山</text>
+      <text x="308" y="2525" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#78716C" text-anchor="start">职场</text>
+      <text x="354" y="2525" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="400" fill="#57534E" text-anchor="start">We only have 10 min...</text>
+      <text x="518" y="2525" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="600" fill="#047857" text-anchor="start">已掌握</text>
+      <text x="96" y="2568" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="500" fill="#57534E" text-anchor="start">✓ 导出成功后自动收起菜单并在词库顶部弹出成功轻提示</text>
+      <text x="96" y="2592" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="500" fill="#57534E" text-anchor="start">✓ 点击空白处或按 Esc 键随时关闭导出菜单</text>
+      <text x="96" y="2616" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="500" fill="#57534E" text-anchor="start">✓ Excel 正在生成时按钮自动防重复点击并显示「正在生成 Excel...」</text>
+      <rect x="80" y="2664" width="504" height="108" rx="14" ry="14" fill="#F6EBDA" stroke="#F59E0B" stroke-width="1.25"/>
+      <text x="96" y="2692" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#8A4B0F" text-anchor="start">✓ 导出完成轻提示示例：</text>
+      <text x="96" y="2716" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="600" fill="#78350F" text-anchor="start">“已导出精美样式 Excel 词库 (.xlsx)，支持筛选、打印及修改后直接回导！”</text>
+      <text x="96" y="2744" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#92400E" text-anchor="start">3.5 秒后自动淡出，也可手动点击右侧 ✕ 关闭</text>
+      <g id="Pin_1">
+        <circle cx="560" cy="2160" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="560" y="2164" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <g id="Pin_2">
+        <circle cx="560" cy="2242" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="560" y="2246" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <g id="Pin_3">
+        <circle cx="560" cy="2324" r="11" fill="#4F46E5" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="560" y="2328" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <g id="Pin_4">
+        <circle cx="560" cy="2710" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="560" y="2714" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+    </g>
+    <g id="Board_L5_Export_Menu_Spec_Panel">
+      <rect x="624" y="2052" width="774" height="742" rx="16" ry="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+      <text x="642" y="2080" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">产品交互逻辑与设计说明</text>
+      <line x1="640" y1="2092" x2="1382" y2="2092" stroke="#E2E8F0" stroke-width="1"/>
+      <rect x="640" y="2106" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_1">
+        <circle cx="658" cy="2126" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="658" y="2130" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <text x="676" y="2130" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">Anki 词包 (.txt)：服务重度复习党</text>
+      <text x="676" y="2152" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">内容：自动整理好卡片正反面（正面英文+音标，背面释义+语感+搭配+例句+实战造句）及场景标签。</text>
+      <text x="676" y="2172" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">体验：下载后直接导入 Anki 即可开背，打破工具锁定感，反而提升用户对产品的信任度。</text>
+      <rect x="640" y="2224" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_2">
+        <circle cx="658" cy="2244" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="658" y="2248" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <text x="676" y="2248" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">精美样式 Excel (.xlsx)：可阅读、可打印、可回导</text>
+      <text x="676" y="2270" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">内容：带清晰表头、斑马纹和筛选下拉，完整导出「我的例句」和熟练度，文件自动附带当天日期。</text>
+      <text x="676" y="2290" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">闭环：用户可在 Excel 里增删整理表达，再直接从「导入数据」传回词库增量更新。</text>
+      <rect x="640" y="2342" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_3">
+        <circle cx="658" cy="2362" r="11" fill="#4F46E5" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="658" y="2366" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <text x="676" y="2366" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">完整备份 (.json)：一比一保留复习算法进度</text>
+      <text x="676" y="2388" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">内容：除了卡片文本，还完整保留每张卡的艾宾浩斯下次复习日期、复习历史和全部 AI 造句点评。</text>
+      <text x="676" y="2408" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">场景：换电脑、清浏览器缓存或定期归档时，确保多年积累的学习记忆曲线零丢失。</text>
+      <rect x="640" y="2460" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_4">
+        <circle cx="658" cy="2480" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="658" y="2484" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+      <text x="676" y="2484" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">防抖与轻提示反馈</text>
+      <text x="676" y="2506" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">状态：生成 Excel 期间按钮置灰并显示「正在生成 Excel...」防止连点下载多份。</text>
+      <text x="676" y="2526" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">反馈：每种导出完成后都会弹出专属说明轻提示，告诉用户拿到这个文件能怎么用。</text>
+      <rect x="640" y="2586" width="742" height="190" rx="10" ry="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
+      <text x="654" y="2610" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#92400E" text-anchor="start">💡 为什么同时做 3 种格式，而不是只给一个导出按钮？</text>
+      <text x="654" y="2632" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#78350F" text-anchor="start">• 不同格式对应完全不同的用户场景：Anki 是「跨工具刷卡」，Excel 是「人眼阅读/打印/批量编辑」，</text>
+      <text x="654" y="2653" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#78350F" text-anchor="start">  JSON 是「无损数据备份与迁移」；</text>
+      <text x="654" y="2674" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#78350F" text-anchor="start">• 用一句大白话副标题点明各自用途，让非专业用户一眼就能选对，不会对着文件后缀发懵。</text>
+    </g>
+  </g>
+  <g id="Board_L6_Json_Restore">
+      <rect x="1480" y="1976" width="1380" height="840" rx="18" ry="18" fill="#FDFCFA" stroke="#7C3AED" stroke-width="2"/>
+    <path d="M 1498 1976 L 2842 1976 Q 2860 1976 2860 1994 L 2860 2034 L 1480 2034 L 1480 1994 Q 1480 1976 1498 1976 Z" fill="#F8F4EC" stroke="#7C3AED" stroke-width="1.5"/>
+      <rect x="1500" y="1991" width="84" height="28" rx="8" ry="8" fill="#7C3AED" stroke="#7C3AED" stroke-width="1"/>
+      <text x="1542" y="2009.3" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">词库 06</text>
+      <text x="1598" y="2007" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start">JSON 完整备份恢复：合并导入（推荐）vs 完全覆盖</text>
+      <text x="1598" y="2025" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="400" fill="#57534E" text-anchor="start">导入弹窗第 2 标签页 · 自动统计备份内新增、重叠与造句记录数，默认安全合并绝不误清数据</text>
+    <g id="Board_L6_Json_Restore_UI_Wireframe">
+      <rect x="1502" y="2052" width="540" height="742" rx="16" ry="16" fill="#292524" stroke="#44403C" stroke-width="1.5"/>
+      <rect x="1518" y="2072" width="508" height="704" rx="18" ry="18" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1.5"/>
+      <text x="1536" y="2102" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="16" font-weight="800" fill="#1C1917" text-anchor="start">导入词库数据</text>
+      <text x="1536" y="2120" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#78716C" text-anchor="start">支持 Excel / CSV 批量新增表达，或通过 JSON 恢复完整备份</text>
+      <text x="2006" y="2104" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="14" font-weight="600" fill="#78716C" text-anchor="end">✕</text>
+      <line x1="1518" y1="2132" x2="2026" y2="2132" stroke="#EFE8DC" stroke-width="1"/>
+      <rect x="1536" y="2144" width="326" height="30" rx="9" ry="9" fill="#F3ECE1" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="1620" y="2163" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="500" fill="#78716C" text-anchor="middle">📊 Excel / CSV 批量导入</text>
+      <rect x="1702" y="2147" width="157" height="24" rx="7" ry="7" fill="#FFFEFA" stroke="#E7DFD2" stroke-width="1"/>
+      <text x="1780" y="2163" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="700" fill="#1C1917" text-anchor="middle">📦 JSON 完整备份恢复</text>
+      <rect x="1536" y="2192" width="472" height="74" rx="12" ry="12" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1.25"/>
+      <text x="1550" y="2220" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#065F46" text-anchor="start">✓ nativeflow-cards-2026-12-01.json</text>
+      <text x="1994" y="2220" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="600" fill="#78716C" text-anchor="end">↻ 重选</text>
+      <text x="1550" y="2246" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="500" fill="#57534E" text-anchor="start">共 48 张卡片 · 新增 12 张 · 重叠 36 张 · 含 25 条造句记录</text>
+      <text x="1536" y="2296" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#292524" text-anchor="start">选择恢复方式</text>
+      <rect x="1536" y="2310" width="472" height="108" rx="14" ry="14" fill="#FAF6F0" stroke="#D97706" stroke-width="2"/>
+      <rect x="1550" y="2328" width="16" height="16" rx="8" ry="8" fill="#D97706" stroke="#B45309" stroke-width="1"/>
+      <rect x="1555" y="2333" width="6" height="6" rx="3" ry="3" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+      <text x="1576" y="2341" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="13" font-weight="700" fill="#1C1917" text-anchor="start">合并导入（推荐）</text>
+      <rect x="1692" y="2326" width="62" height="20" rx="6" ry="6" fill="#FEF3C7" stroke="#FDE68A" stroke-width="1"/>
+      <text x="1723" y="2340" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.8" font-weight="700" fill="#92400E" text-anchor="middle">默认安全</text>
+      <text x="1576" y="2366" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="400" fill="#57534E" text-anchor="start">保留当前词库和复习进度，仅补充备份中缺失的表达卡片与造句历史。</text>
+      <text x="1576" y="2390" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="600" fill="#047857" text-anchor="start">→ 本次将安全新增 12 张表达，并为重叠卡片补充缺失的造句记录。</text>
+      <rect x="1536" y="2434" width="472" height="114" rx="14" ry="14" fill="#FFF1F2" stroke="#FDA4AF" stroke-width="1.25"/>
+      <rect x="1550" y="2452" width="16" height="16" rx="8" ry="8" fill="#FFFFFF" stroke="#F43F5E" stroke-width="1.5"/>
+      <text x="1576" y="2465" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="13" font-weight="700" fill="#9F1239" text-anchor="start">完全覆盖当前词库</text>
+      <rect x="1704" y="2450" width="72" height="20" rx="6" ry="6" fill="#FFE4E6" stroke="#FDA4AF" stroke-width="1"/>
+      <text x="1740" y="2464" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="9.8" font-weight="700" fill="#BE123C" text-anchor="middle">高风险操作</text>
+      <text x="1576" y="2490" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="400" fill="#9F1239" text-anchor="start">将使用此备份文件完全替换现有 32 张卡片与复习状态，</text>
+      <text x="1576" y="2512" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="400" fill="#9F1239" text-anchor="start">建议仅在跨设备迁移或确认清空当前测试数据时使用。</text>
+      <text x="1576" y="2534" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="600" fill="#BE123C" text-anchor="start">选中此项后，底部主按钮自动切换为红色「确认覆盖恢复 (48 张)」。</text>
+      <rect x="1536" y="2570" width="472" height="110" rx="12" ry="12" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
+      <text x="1550" y="2596" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="700" fill="#5B21B6" text-anchor="start">🛡 为什么默认选中「合并导入」？</text>
+      <text x="1550" y="2620" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#4C1D95" text-anchor="start">• 绝大多数用户从旧设备拿回备份时，新设备里可能已经新录了几张词；</text>
+      <text x="1550" y="2642" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#4C1D95" text-anchor="start">• 合并模式自动按表达去重，同时把历史造句记录也按条合并，</text>
+      <text x="1550" y="2664" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#4C1D95" text-anchor="start">  真正做到两头心血一个都不丢。</text>
+      <line x1="1518" y1="2704" x2="2026" y2="2704" stroke="#EFE8DC" stroke-width="1"/>
+      <rect x="1734" y="2720" width="70" height="36" rx="10" ry="10" fill="#FFFEFA" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="1769" y="2742" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="600" fill="#57534E" text-anchor="middle">取消</text>
+      <rect x="1816" y="2720" width="192" height="36" rx="10" ry="10" fill="#D97706" stroke="#B45309" stroke-width="1"/>
+      <text x="1912" y="2742" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">⬆ 确认合并恢复 (12 张新增)</text>
+      <g id="Pin_1">
+        <circle cx="1994" cy="2240" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="1994" y="2244" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <g id="Pin_2">
+        <circle cx="1994" cy="2358" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="1994" y="2362" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <g id="Pin_3">
+        <circle cx="1994" cy="2482" r="11" fill="#DC2626" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="1994" y="2486" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <g id="Pin_4">
+        <circle cx="1912" cy="2710" r="11" fill="#7C3AED" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="1912" y="2714" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+    </g>
+    <g id="Board_L6_Json_Restore_Spec_Panel">
+      <rect x="2064" y="2052" width="774" height="742" rx="16" ry="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+      <text x="2082" y="2080" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">产品交互逻辑与设计说明</text>
+      <line x1="2080" y1="2092" x2="2822" y2="2092" stroke="#E2E8F0" stroke-width="1"/>
+      <rect x="2080" y="2106" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_1">
+        <circle cx="2098" cy="2126" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="2098" y="2130" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <text x="2116" y="2130" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">上传即出差异体检单（恢复前心里有数）</text>
+      <text x="2116" y="2152" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">展示：解析备份后立刻算清「共几张 / 新增几张 / 与现有重叠几张 / 含几条造句」。</text>
+      <text x="2116" y="2172" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">意图：避免用户盲目点击恢复后才发现选错了旧备份文件。</text>
+      <rect x="2080" y="2224" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_2">
+        <circle cx="2098" cy="2244" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="2098" y="2248" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <text x="2116" y="2248" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">默认「合并导入」：补缺卡片 + 补缺造句历史</text>
+      <text x="2116" y="2270" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">机制：现有卡片和复习进度原封不动；仅补进缺少的表达，同时把重叠卡片里缺失的造句记录合并进来。</text>
+      <text x="2116" y="2290" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">价值：适合多台电脑交替学习后的合并汇总。</text>
+      <rect x="2080" y="2342" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_3">
+        <circle cx="2098" cy="2362" r="11" fill="#DC2626" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="2098" y="2366" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <text x="2116" y="2366" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">「完全覆盖」强视觉警示防误操作</text>
+      <text x="2116" y="2388" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">警示：明确写出将被替换的现有卡片数量（如 32 张），选中后卡片边框和底部确认按钮均变警示红。</text>
+      <text x="2116" y="2408" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">场景：仅面向全新设备迁移或需要精确回滚到某天快照的用户。</text>
+      <rect x="2080" y="2460" width="742" height="104" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_4">
+        <circle cx="2098" cy="2480" r="11" fill="#7C3AED" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="2098" y="2484" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+      <text x="2116" y="2484" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">动作文案随选择动态变化</text>
+      <text x="2116" y="2506" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">细节：选合并时按钮显示「确认合并恢复 (12 张新增)」，选覆盖时立刻变为红色「确认覆盖恢复 (48 张)」。</text>
+      <text x="2116" y="2526" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">防呆：把最关键的影响数字直接写在按钮上，降低误操作概率。</text>
+      <rect x="2080" y="2586" width="742" height="190" rx="10" ry="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
+      <text x="2094" y="2610" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#5B21B6" text-anchor="start">💡 备份恢复设计的安全底线</text>
+      <text x="2094" y="2632" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#4C1D95" text-anchor="start">• 安全选项永远是默认态，破坏性选项必须显式切换并配高对比红框提醒；</text>
+      <text x="2094" y="2653" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#4C1D95" text-anchor="start">• 合并逻辑不仅合卡片，还细到单条造句历史去重合并，真正尊重用户每一次认真写下的句子。</text>
+    </g>
+  </g>
+  <g id="Board_L5B_Export_Restore_Fallbacks">
+      <rect x="2920" y="1976" width="1380" height="840" rx="18" ry="18" fill="#FDFCFA" stroke="#475569" stroke-width="2"/>
+    <path d="M 2938 1976 L 4282 1976 Q 4300 1976 4300 1994 L 4300 2034 L 2920 2034 L 2920 1994 Q 2920 1976 2938 1976 Z" fill="#F1F5F9" stroke="#475569" stroke-width="1.5"/>
+      <rect x="2940" y="1991" width="84" height="28" rx="8" ry="8" fill="#475569" stroke="#475569" stroke-width="1"/>
+      <text x="2982" y="2009.3" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">词库 05/06-B</text>
+      <text x="3038" y="2007" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start">配套兜底：导出失败容错、损坏备份拦截与零卡片保护</text>
+      <text x="3038" y="2025" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="400" fill="#57534E" text-anchor="start">紧邻导出与备份恢复 · 不损坏现有词库 · 异常可读可重试</text>
+    <g id="Board_L5B_Export_Restore_Fallbacks_UI_Wireframe">
+      <rect x="2942" y="2052" width="540" height="742" rx="16" ry="16" fill="#FAF6F0" stroke="#E5DDD0" stroke-width="1.5"/>
+      <rect x="2958" y="2070" width="508" height="214" rx="16" ry="16" fill="#FFFEFA" stroke="#E11D48" stroke-width="1.5"/>
+      <rect x="2974" y="2084" width="224" height="22" rx="6" ry="6" fill="#FFF1F2" stroke="#FDA4AF" stroke-width="1"/>
+      <text x="3086" y="2099" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#9F1239" text-anchor="middle">兜底 1：JSON 文件损坏或格式不符拦截</text>
+      <rect x="2974" y="2120" width="476" height="44" rx="9" ry="9" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1"/>
+      <text x="2986" y="2146" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#9F1239" text-anchor="start">⚠ 请上传 .json 格式的完整备份文件</text>
+      <rect x="2974" y="2172" width="476" height="44" rx="9" ry="9" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1"/>
+      <text x="2986" y="2198" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#9F1239" text-anchor="start">⚠ JSON 解析失败，请确认文件完整未损坏</text>
+      <rect x="2974" y="2224" width="476" height="44" rx="9" ry="9" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1"/>
+      <text x="2986" y="2250" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="600" fill="#9F1239" text-anchor="start">⚠ 未在 JSON 文件中找到有效的表达卡片（防传错其他软件配置）</text>
+      <g id="Pin_1">
+        <circle cx="3434" cy="2096" r="11" fill="#E11D48" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3434" y="2100" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <rect x="2958" y="2302" width="508" height="214" rx="16" ry="16" fill="#FFFEFA" stroke="#D97706" stroke-width="1.5"/>
+      <rect x="2974" y="2316" width="226" height="22" rx="6" ry="6" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
+      <text x="3087" y="2331" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#92400E" text-anchor="middle">兜底 2：Excel 生成失败 → 保留页面可重试</text>
+      <rect x="2974" y="2352" width="476" height="70" rx="10" ry="10" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
+      <text x="2986" y="2376" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#1C1917" text-anchor="start">若服务端生成精美 Excel 时网络中断：</text>
+      <text x="2986" y="2400" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="500" fill="#92400E" text-anchor="start">• 立即解锁按钮状态，顶部轻提示「导出 Excel 失败，请稍后重试」</text>
+      <rect x="2974" y="2434" width="476" height="66" rx="10" ry="10" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+      <text x="2986" y="2458" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="600" fill="#065F46" text-anchor="start">• Anki (.txt) 与 JSON (.json) 为纯本地即时打包，离线也能 100% 导出</text>
+      <text x="2986" y="2480" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#047857" text-anchor="start">  极端弱网下用户依然能把全部数据安全带走。</text>
+      <g id="Pin_2">
+        <circle cx="3434" cy="2328" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3434" y="2332" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <rect x="2958" y="2534" width="508" height="242" rx="16" ry="16" fill="#FFFEFA" stroke="#059669" stroke-width="1.5"/>
+      <rect x="2974" y="2548" width="236" height="22" rx="6" ry="6" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+      <text x="3092" y="2563" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="700" fill="#065F46" text-anchor="middle">兜底 3：大批量分页预览 &amp; 状态保护</text>
+      <rect x="2974" y="2584" width="476" height="82" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="2986" y="2608" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#0F172A" text-anchor="start">表格超过 10 条时的流畅分页预览策略：</text>
+      <text x="2986" y="2630" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">默认每页展示 10 条（可选 10 / 20 / 50 条/页），支持翻页核对与编辑，</text>
+      <text x="2986" y="2650" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">删空末页自动回退上一页；确认后始终完整导入全部 N 条记录。</text>
+      <rect x="2974" y="2678" width="476" height="80" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="2986" y="2702" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#0F172A" text-anchor="start">关闭/取消弹窗 &amp; 切换标签页自动清理临时状态：</text>
+      <text x="2986" y="2724" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">点取消/关闭再次打开自动清空上次文件与预览；切标签自动清零旧报错。</text>
+      <g id="Pin_3">
+        <circle cx="3434" cy="2560" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3434" y="2564" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+    </g>
+    <g id="Board_L5B_Export_Restore_Fallbacks_Spec_Panel">
+      <rect x="3504" y="2052" width="774" height="742" rx="16" ry="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+      <text x="3522" y="2080" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">导出与备份边界兜底（简明对照）</text>
+      <line x1="3520" y1="2092" x2="4262" y2="2092" stroke="#E2E8F0" stroke-width="1"/>
+      <rect x="3520" y="2106" width="742" height="110" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_1">
+        <circle cx="3538" cy="2126" r="11" fill="#E11D48" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3538" y="2130" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+      </g>
+      <text x="3556" y="2130" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">损坏或非本产品 JSON 文件 → 拒绝写入原词库</text>
+      <text x="3556" y="2152" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：用户误传了其他软件的 JSON 文件，或文件被手动改坏无法解析。</text>
+      <text x="3556" y="2172" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兜底：校验每条卡片必须具备有效英文表达；不合法直接拦截并提示，现有词库纹丝不动。</text>
+      <rect x="3520" y="2230" width="742" height="110" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_2">
+        <circle cx="3538" cy="2250" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3538" y="2254" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+      </g>
+      <text x="3556" y="2254" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">Excel 导出失败 → 本地离线格式保底</text>
+      <text x="3556" y="2276" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：导出精美 Excel 时网络异常或服务繁忙。</text>
+      <text x="3556" y="2296" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兜底：释放按钮加载态并提示重试；同时 Anki 和 JSON 备份在本地直接生成，断网也能随时带走数据。</text>
+      <rect x="3520" y="2354" width="742" height="110" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_3">
+        <circle cx="3538" cy="2374" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3538" y="2378" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+      </g>
+      <text x="3556" y="2378" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">大批量分页预览 &amp; 关闭/切标签状态清理</text>
+      <text x="3556" y="2400" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：导入大批量词表、中途取消后重开弹窗，或在 Excel 与 JSON 标签间切换。</text>
+      <text x="3556" y="2420" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兜底：默认 10 条/页（可选 10/20/50 条）支持翻页查改与删空回退；关闭/取消后重开自动清空上次内容。</text>
+      <rect x="3520" y="2478" width="742" height="110" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+      <g id="Pin_4">
+        <circle cx="3538" cy="2498" r="11" fill="#4F46E5" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="3538" y="2502" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+      </g>
+      <text x="3556" y="2502" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">重复导入同一备份文件 → 幂等不翻倍</text>
+      <text x="3556" y="2524" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：用户忘了自己恢复过，把同一份 JSON 或 Excel 连续导了两遍。</text>
+      <text x="3556" y="2544" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兜底：合并模式按表达与造句逐条去重，导十遍也不会出现重复卡片或翻倍造句。</text>
+      <rect x="3520" y="2610" width="742" height="166" rx="10" ry="10" fill="#F0FDF4" stroke="#BBF7D0" stroke-width="1"/>
+      <text x="3534" y="2634" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#166534" text-anchor="start">✅ 词库模块核心指标与体验保障</text>
+      <text x="3534" y="2656" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#15803D" text-anchor="start">• 找得到：四维搜索 + 双场景标签 + 四态筛选，3 秒定位任意表达；</text>
+      <text x="3534" y="2677" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#15803D" text-anchor="start">• 管得好：原地改拼写、个人例句置顶与 AI 点评复盘，词库越用越贴合自己；</text>
+      <text x="3534" y="2698" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#15803D" text-anchor="start">• 进出自由：极简 Excel 批量导入 + 三格式自由导出，零数据焦虑。</text>
+    </g>
+  </g>
+  <g id="Flow_Connectors">
+    <g id="Flow_L1_to_L2">
+      <path d="M 1420 626 L 1480 626" fill="none" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <polygon points="1480,626 1471,630.3 1471,621.7" fill="#4F46E5"/>
+      <rect x="1419.0" y="594" width="62" height="22" rx="6" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.2"/>
+      <text x="1450.0" y="609" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#4F46E5" text-anchor="middle">点卡详情</text>
+    </g>
+    <g id="Flow_L1_Fallback">
+      <path d="M 2860 626 L 2920 626" fill="none" stroke="#D97706" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5,4"/>
+      <polygon points="2920,626 2911,630.3 2911,621.7" fill="#D97706"/>
+      <rect x="2857.0" y="594" width="66" height="22" rx="6" fill="#FFFFFF" stroke="#D97706" stroke-width="1.2"/>
+      <text x="2890.0" y="609" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#D97706" text-anchor="middle">空态/编辑</text>
+    </g>
+    <g id="Flow_L1_to_L3">
+      <path d="M 730 1056 L 730 1096" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <polygon points="730,1096 725.7,1087 734.3,1087" fill="#059669"/>
+      <rect x="744" y="1065.0" width="98" height="22" rx="6" fill="#FFFFFF" stroke="#059669" stroke-width="1.2"/>
+      <text x="793.0" y="1080.0" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#059669" text-anchor="middle">点「导入数据」</text>
+    </g>
+    <g id="Flow_L3_to_L4">
+      <path d="M 1420 1506 L 1480 1506" fill="none" stroke="#0D9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <polygon points="1480,1506 1471,1510.3 1471,1501.7" fill="#0D9488"/>
+      <rect x="1419.0" y="1474" width="62" height="22" rx="6" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.2"/>
+      <text x="1450.0" y="1489" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#0D9488" text-anchor="middle">确认补全</text>
+    </g>
+    <g id="Flow_L3_Fallback">
+      <path d="M 2860 1506 L 2920 1506" fill="none" stroke="#E11D48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5,4"/>
+      <polygon points="2920,1506 2911,1510.3 2911,1501.7" fill="#E11D48"/>
+      <rect x="2859.0" y="1474" width="62" height="22" rx="6" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.2"/>
+      <text x="2890.0" y="1489" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#E11D48" text-anchor="middle">导入兜底</text>
+    </g>
+    <g id="Flow_L3_to_L5">
+      <path d="M 730 1936 L 730 1976" fill="none" stroke="#D97706" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <polygon points="730,1976 725.7,1967 734.3,1967" fill="#D97706"/>
+      <rect x="744" y="1945.0" width="88" height="22" rx="6" fill="#FFFFFF" stroke="#D97706" stroke-width="1.2"/>
+      <text x="788.0" y="1960.0" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#D97706" text-anchor="middle">导出 / 备份</text>
+    </g>
+    <g id="Flow_L5_to_L6">
+      <path d="M 1420 2386 L 1480 2386" fill="none" stroke="#7C3AED" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <polygon points="1480,2386 1471,2390.3 1471,2381.7" fill="#7C3AED"/>
+      <rect x="1416.0" y="2354" width="68" height="22" rx="6" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.2"/>
+      <text x="1450.0" y="2369" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#7C3AED" text-anchor="middle">JSON 恢复</text>
+    </g>
+    <g id="Flow_L5_Fallback">
+      <path d="M 2860 2386 L 2920 2386" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5,4"/>
+      <polygon points="2920,2386 2911,2390.3 2911,2381.7" fill="#475569"/>
+      <rect x="2859.0" y="2354" width="62" height="22" rx="6" fill="#FFFFFF" stroke="#475569" stroke-width="1.2"/>
+      <text x="2890.0" y="2369" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.8" font-weight="600" fill="#475569" text-anchor="middle">安全兜底</text>
+    </g>
+  </g>
+</svg>

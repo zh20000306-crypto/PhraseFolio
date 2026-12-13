@@ -8,7 +8,7 @@ import {
   UserSentenceRecord,
 } from './types/card';
 import { QuotaStatus, UserAccount } from './types/user';
-import { INITIAL_CARDS } from './data/initialCards';
+import { createInitialCards, INITIAL_CARDS, isStarterCard } from './data/starterCards';
 import { Navbar } from './components/Navbar';
 import { ReviewSession } from './components/ReviewSession';
 import { CardsLibrary } from './components/CardsLibrary';
@@ -150,6 +150,9 @@ export default function App() {
   const [cards, setCards] = useState<ExpressionCard[]>(() =>
     hydratePresetHighlights(initialDraft.cards)
   );
+  const [guestStarterDismissed, setGuestStarterDismissed] = useState<boolean>(
+    () => Boolean(initialDraft.starterDismissed)
+  );
   const [streak, setStreak] = useState<number>(() => initialDraft.streak);
   const [lastActiveDate, setLastActiveDate] = useState<string | null>(
     () => initialDraft.lastActiveDate
@@ -199,9 +202,7 @@ export default function App() {
         lastServerCheckInDateRef.current = res.user.lastActiveDate || null;
         try {
           const cloudCards = await fetchCloudCards();
-          setCards(
-            cloudCards.length > 0 ? hydratePresetHighlights(cloudCards) : INITIAL_CARDS
-          );
+          setCards(hydratePresetHighlights(cloudCards));
         } catch (err) {
           console.warn('Cloud cards restore warning:', err);
         }
@@ -285,14 +286,26 @@ export default function App() {
     setAuthNotice(null);
 
     try {
+      const existingCloudCards = await fetchCloudCards().catch(() => []);
+      // Avoid polluting a returning user's existing cloud library with untouched guest starter cards
+      const cardsToSync =
+        existingCloudCards.length > 0
+          ? cards.filter(
+              (c) =>
+                !isStarterCard(c) ||
+                (c.repetition || 0) > 0 ||
+                (c.reviewHistory?.length || 0) > 0 ||
+                (c.userSentences?.length || 0) > 0
+            )
+          : cards;
+
       const syncRes = await syncLocalCardsToCloud(
-        cards,
+        cardsToSync,
         streak,
         lastActiveDate,
         payload.token
       );
-      const mergedCards =
-        syncRes.cards && syncRes.cards.length > 0 ? syncRes.cards : INITIAL_CARDS;
+      const mergedCards = syncRes.cards || [];
       const syncedUser = syncRes.user || payload.user;
       setCards(hydratePresetHighlights(mergedCards));
       setCurrentUser(syncedUser);
@@ -322,6 +335,7 @@ export default function App() {
     lastServerCheckInDateRef.current = null;
     const guestDraft = loadGuestDraft();
     setCards(guestDraft.cards);
+    setGuestStarterDismissed(Boolean(guestDraft.starterDismissed));
     setStreak(guestDraft.streak);
     setLastActiveDate(guestDraft.lastActiveDate);
     setSyncToast('已退出账号，当前切换为游客体验模式');
@@ -336,9 +350,9 @@ export default function App() {
   // Persist local draft ONLY while in guest mode (never store auth secrets)
   useEffect(() => {
     if (!currentUser) {
-      saveGuestDraft(cards, streak, lastActiveDate);
+      saveGuestDraft(cards, streak, lastActiveDate, guestStarterDismissed);
     }
-  }, [cards, streak, lastActiveDate, currentUser]);
+  }, [cards, streak, lastActiveDate, guestStarterDismissed, currentUser]);
 
   // True calendar-day streak check-in: at most once per day on genuine study completion
   const triggerDailyCheckIn = useCallback(() => {
@@ -390,7 +404,13 @@ export default function App() {
   };
 
   const handleDeleteCard = (cardId: string) => {
-    setCards((prev) => prev.filter((c) => c.id !== cardId));
+    setCards((prev) => {
+      const next = prev.filter((c) => c.id !== cardId);
+      if (!currentUser && next.length === 0) {
+        setGuestStarterDismissed(true);
+      }
+      return next;
+    });
     if (activeDetailCardId === cardId) {
       setActiveDetailCardId(null);
     }
@@ -399,6 +419,62 @@ export default function App() {
         console.warn('Cloud delete warning:', err)
       );
     }
+  };
+
+  const handleRemoveStarterCards = (): ExpressionCard[] => {
+    const removed = cards.filter(isStarterCard);
+    if (removed.length === 0) return [];
+    const removedIds = new Set(removed.map((c) => c.id));
+    setCards((prev) => prev.filter((c) => !removedIds.has(c.id)));
+    if (!currentUser) {
+      setGuestStarterDismissed(true);
+    }
+    if (activeDetailCardId && removedIds.has(activeDetailCardId)) {
+      setActiveDetailCardId(null);
+    }
+    if (currentUser) {
+      void Promise.allSettled(
+        removed.map((c) =>
+          deleteCloudCard(c.id).catch((err) =>
+            console.warn('Cloud starter delete warning:', err)
+          )
+        )
+      );
+    }
+    return removed;
+  };
+
+  const handleRestoreCards = (restoredCards: ExpressionCard[]) => {
+    if (restoredCards.length === 0) return;
+    if (!currentUser) {
+      setGuestStarterDismissed(false);
+    }
+    setCards((prev) => {
+      const existingIds = new Set(prev.map((c) => c.id));
+      const toAdd = restoredCards.filter((c) => !existingIds.has(c.id));
+      return [...prev, ...toAdd];
+    });
+    if (currentUser) {
+      void Promise.allSettled(
+        restoredCards.map((c) =>
+          saveCloudCard(c).catch((err) =>
+            console.warn('Cloud starter restore warning:', err)
+          )
+        )
+      );
+    }
+  };
+
+  const handleLoadStarterCards = (): number => {
+    const starters = createInitialCards();
+    const existingIds = new Set(cards.map((c) => c.id));
+    const existingExprs = new Set(cards.map((c) => c.expression.trim().toLowerCase()));
+    const toAdd = starters.filter(
+      (s) => !existingIds.has(s.id) && !existingExprs.has(s.expression.trim().toLowerCase())
+    );
+    if (toAdd.length === 0) return 0;
+    handleRestoreCards(toAdd);
+    return toAdd.length;
   };
 
   const handleSaveSentence = (cardId: string, record: UserSentenceRecord) => {
@@ -804,6 +880,9 @@ export default function App() {
             cards={cards}
             onSelectCard={(c) => setActiveDetailCardId(c.id)}
             onDeleteCard={handleDeleteCard}
+            onRemoveStarterCards={handleRemoveStarterCards}
+            onRestoreCards={handleRestoreCards}
+            onLoadStarterCards={handleLoadStarterCards}
             onImportCards={handleImportCards}
             onNavigateToAdd={() => setCurrentTab('add')}
           />

@@ -11,7 +11,6 @@ import {
   ChevronDown,
   ChevronUp,
   Calendar,
-  Bookmark,
   BookmarkCheck,
   Trash2,
   Star,
@@ -32,11 +31,11 @@ import { postJson } from '../utils/api';
 import { prefetchCardAudio, speakEnglish } from '../utils/audio';
 import {
   findMatchingSentenceRecord,
-  getBestEnglishFromUserSentence,
+  getCleanNuance,
   getSystemExamples,
-  getUnsavedHistoricalSentences,
   getUserExamples,
-  promoteHistoricalSentenceToUserExample,
+  hasRealChineseMeaning,
+  isPlaceholderMeaning,
   removeUserExampleFromCard,
   togglePinUserExampleOnCard,
 } from '../utils/userExamples';
@@ -74,9 +73,7 @@ export const CardView: React.FC<CardViewProps> = ({
 }) => {
   const [copiedExampleIdx, setCopiedExampleIdx] = useState<number | null>(null);
   const [exampleSectionTab, setExampleSectionTab] = useState<'mine' | 'system'>(() =>
-    getUserExamples(card).length > 0 || getUnsavedHistoricalSentences(card).length > 0
-      ? 'mine'
-      : 'system'
+    getUserExamples(card).length > 0 ? 'mine' : 'system'
   );
   const [showAllUserExamples, setShowAllUserExamples] = useState(false);
   const [expandedCritiques, setExpandedCritiques] = useState<Record<string, boolean>>({});
@@ -87,11 +84,7 @@ export const CardView: React.FC<CardViewProps> = ({
   const [editError, setEditError] = useState<string | null>(null);
 
   React.useEffect(() => {
-    setExampleSectionTab(
-      getUserExamples(card).length > 0 || getUnsavedHistoricalSentences(card).length > 0
-        ? 'mine'
-        : 'system'
-    );
+    setExampleSectionTab(getUserExamples(card).length > 0 ? 'mine' : 'system');
     setShowAllUserExamples(false);
     setExpandedCritiques({});
     setIsEditingExpr(false);
@@ -121,7 +114,7 @@ export const CardView: React.FC<CardViewProps> = ({
   const handleOpenEditExpr = () => {
     setEditExprInput(card.expression);
     setEditMeaningInput(
-      (card.chineseMeaning || '').includes('拼写待确认') ? '' : card.chineseMeaning || ''
+      isPlaceholderMeaning(card.chineseMeaning) ? '' : (card.chineseMeaning || '').trim()
     );
     setEditError(null);
     setIsEditingExpr(true);
@@ -135,10 +128,13 @@ export const CardView: React.FC<CardViewProps> = ({
       return;
     }
     const cleanMeaning = editMeaningInput.trim();
+    const clearedUnrecognized =
+      card.partOfSpeech === '待确认' && (cleanExpr !== card.expression || Boolean(cleanMeaning));
     onUpdateCard({
       ...card,
       expression: cleanExpr,
-      chineseMeaning: cleanMeaning || card.chineseMeaning,
+      chineseMeaning: cleanMeaning,
+      partOfSpeech: clearedUnrecognized ? '' : card.partOfSpeech,
       sentencePrompt: `请在真实场景中用 "${cleanExpr}" 造一个句子。`,
     });
     setIsEditingExpr(false);
@@ -156,6 +152,12 @@ export const CardView: React.FC<CardViewProps> = ({
     setIsRefreshingAi(true);
     setEditError(null);
     try {
+      const existingUserExamples = getUserExamples(card);
+      const untranslatedUserEns = existingUserExamples
+        .filter((eg) => eg.en && !(eg.zh || '').trim())
+        .map((eg) => eg.en)
+        .slice(0, 6);
+
       const resp = await postJson<{
         enrichedByKey?: Record<string, any>;
       }>('/api/enrich-expressions-batch', {
@@ -164,6 +166,7 @@ export const CardView: React.FC<CardViewProps> = ({
             expression: cleanExpr,
             chineseMeaning: cleanMeaning,
             register: card.register,
+            examplesToTranslate: untranslatedUserEns,
           },
         ],
       });
@@ -179,7 +182,30 @@ export const CardView: React.FC<CardViewProps> = ({
 
       const finalExpr = (aiData.expression || cleanExpr).trim();
       const register = aiData.register === '职场' ? '职场' : card.register || '日常生活';
-      const existingUserExamples = getUserExamples(card);
+      const translatedByEn = new Map<string, { zh: string; zhHighlight: string }>();
+      if (Array.isArray(aiData.translatedExamples)) {
+        for (const te of aiData.translatedExamples) {
+          const k = String(te?.en || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          const zhVal = String(te?.zh || '').trim();
+          if (k && zhVal) {
+            translatedByEn.set(k, {
+              zh: zhVal,
+              zhHighlight: String(te?.zhHighlight || '').trim(),
+            });
+          }
+        }
+      }
+      const updatedUserExamples = existingUserExamples.map((eg) => {
+        if ((eg.zh || '').trim()) return eg;
+        const hit = translatedByEn.get(eg.en.trim().toLowerCase().replace(/\s+/g, ' '));
+        if (!hit) return eg;
+        return {
+          ...eg,
+          zh: hit.zh,
+          zhHighlight: hit.zhHighlight || eg.zhHighlight || '',
+        };
+      });
+
       const refreshedSystemExamples: ExampleSentence[] = Array.isArray(aiData.examples)
         ? aiData.examples.slice(0, 2).map((eg: any) => ({
             en: String(eg?.en || '').trim(),
@@ -197,18 +223,23 @@ export const CardView: React.FC<CardViewProps> = ({
         phoneticUs: aiData.phoneticUs || card.phoneticUs,
         phoneticUk: aiData.phoneticUk || card.phoneticUk,
         partOfSpeech: aiData.partOfSpeech || card.partOfSpeech,
-        chineseMeaning: cleanMeaning || aiData.chineseMeaning || card.chineseMeaning,
+        chineseMeaning:
+          cleanMeaning ||
+          (typeof aiData.chineseMeaning === 'string' && !isPlaceholderMeaning(aiData.chineseMeaning)
+            ? aiData.chineseMeaning.trim()
+            : '') ||
+          (hasRealChineseMeaning(card) ? card.chineseMeaning : ''),
         englishDefinition: aiData.englishDefinition || card.englishDefinition,
         register,
         tags: [register],
         level: aiData.level || card.level,
-        nuance: aiData.nuance || card.nuance,
+        nuance: aiData.nuance || getCleanNuance(card.nuance) || undefined,
         memoryHook: aiData.memoryHook || card.memoryHook,
         collocations:
           Array.isArray(aiData.collocations) && aiData.collocations.length > 0
             ? aiData.collocations
             : card.collocations,
-        examples: [...existingUserExamples, ...refreshedSystemExamples],
+        examples: [...updatedUserExamples, ...refreshedSystemExamples],
         sentencePrompt: `请在真实场景中用 "${finalExpr}" 造一个句子。`,
       });
       setIsEditingExpr(false);
@@ -289,7 +320,7 @@ export const CardView: React.FC<CardViewProps> = ({
               </div>
               <div>
                 <label className="block text-[11px] font-medium text-stone-500 dark:text-stone-400 mb-1">
-                  中文释义（留空则由 AI 自动补全）
+                  中文释义（可选，留空可点右侧由 AI 自动补全）
                 </label>
                 <input
                   type="text"
@@ -302,7 +333,7 @@ export const CardView: React.FC<CardViewProps> = ({
                       setIsEditingExpr(false);
                     }
                   }}
-                  placeholder="例如：进入视野"
+                  placeholder="例如：进入视野（可留空）"
                   className="w-full px-3 py-2 rounded-xl border border-[#D6C7B2] dark:border-stone-600 bg-[#FFFEFA] dark:bg-stone-900 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
@@ -409,9 +440,29 @@ export const CardView: React.FC<CardViewProps> = ({
             <div className="text-[11px] uppercase tracking-wider text-amber-800 dark:text-amber-400 font-semibold mb-1 flex items-center space-x-1.5">
               <span>🇨🇳 核心中文释义</span>
             </div>
-            <p className="text-lg sm:text-xl font-bold text-stone-900 dark:text-stone-100">
-              {card.chineseMeaning}
-            </p>
+            {hasRealChineseMeaning(card) ? (
+              <p className="text-lg sm:text-xl font-bold text-stone-900 dark:text-stone-100">
+                {card.chineseMeaning}
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-medium text-stone-500 dark:text-stone-400 italic">
+                  {(card.chineseMeaning || '').startsWith('拼写待确认')
+                    ? '拼写待确认，暂未补充中文释义'
+                    : '暂未补充中文释义'}
+                </p>
+                {onUpdateCard && !isEditingExpr && (
+                  <button
+                    type="button"
+                    onClick={handleOpenEditExpr}
+                    className="inline-flex items-center space-x-1 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>去填写或 AI 补全</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {card.englishDefinition && (
@@ -440,14 +491,14 @@ export const CardView: React.FC<CardViewProps> = ({
       {/* Unified Detail Body */}
       <div className="px-6 sm:px-8 pt-2 pb-7 space-y-6 border-t border-[#EFE8DC] dark:border-stone-800">
           {/* Nuance & Cultural Context */}
-          {card.nuance && (
+          {getCleanNuance(card.nuance) && (
             <div className="p-4 sm:p-5 rounded-2xl bg-[#FAF6F0] dark:bg-stone-800/40 border border-[#EAE2D6] dark:border-stone-800 space-y-2">
               <div className="flex items-center space-x-2 text-xs font-bold text-amber-800 dark:text-amber-400 uppercase tracking-wider">
                 <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 <span>为什么老外这么说？(Nuance & 深度语境)</span>
               </div>
               <p className="text-sm text-stone-700 dark:text-stone-300 leading-relaxed whitespace-pre-line">
-                {card.nuance}
+                {getCleanNuance(card.nuance)}
               </p>
             </div>
           )}
@@ -493,41 +544,26 @@ export const CardView: React.FC<CardViewProps> = ({
           )}
 
           {/* Core Typical Application Scenarios & Examples (Segmented Tabs + Latest 2 Collapsed by Default) */}
-          {((card.examples && card.examples.length > 0) ||
-            (card.userSentences && card.userSentences.length > 0)) && (() => {
+          {card.examples && card.examples.length > 0 && (() => {
             const DEFAULT_VISIBLE_USER_EXAMPLES = 2;
             const userExamples = getUserExamples(card);
-            const historicalSentences = getUnsavedHistoricalSentences(card);
             const systemExamples = getSystemExamples(card).slice(0, 2);
 
-            type CombinedMyItem =
-              | { kind: 'saved'; example: (typeof userExamples)[number] }
-              | { kind: 'historical'; record: UserSentenceRecord; bestEn: string };
-
-            const combinedMyItems: CombinedMyItem[] = [
-              ...userExamples.map((example) => ({ kind: 'saved' as const, example })),
-              ...historicalSentences.map((record) => ({
-                kind: 'historical' as const,
-                record,
-                bestEn: getBestEnglishFromUserSentence(record),
-              })),
-            ];
-
-            const hasMyItems = combinedMyItems.length > 0;
+            const hasMyItems = userExamples.length > 0;
             const effectiveTab: 'mine' | 'system' = hasMyItems
               ? exampleSectionTab
               : 'system';
             const visibleMyItems = showAllUserExamples
-              ? combinedMyItems
-              : combinedMyItems.slice(0, DEFAULT_VISIBLE_USER_EXAMPLES);
+              ? userExamples
+              : userExamples.slice(0, DEFAULT_VISIBLE_USER_EXAMPLES);
             const hiddenMyCount = Math.max(
               0,
-              combinedMyItems.length - DEFAULT_VISIBLE_USER_EXAMPLES
+              userExamples.length - DEFAULT_VISIBLE_USER_EXAMPLES
             );
 
             return (
               <div className="space-y-3">
-                {/* Section Header: Segmented Tab Switch when User Examples or Historical Sentences Exist */}
+                {/* Section Header: Segmented Tab Switch when User Examples Exist */}
                 {hasMyItems ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="inline-flex items-center p-0.5 rounded-xl bg-[#F3ECE1] dark:bg-stone-800/80 border border-[#EAE2D6] dark:border-stone-700">
@@ -543,7 +579,7 @@ export const CardView: React.FC<CardViewProps> = ({
                         <BookmarkCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                         <span>我的例句</span>
                         <span className="font-mono text-[11px] opacity-80">
-                          {combinedMyItems.length}
+                          {userExamples.length}
                         </span>
                       </button>
 
@@ -569,10 +605,8 @@ export const CardView: React.FC<CardViewProps> = ({
                     <span className="text-[11px] text-stone-400 dark:text-stone-500">
                       {effectiveTab === 'mine'
                         ? hiddenMyCount > 0 && !showAllUserExamples
-                          ? '默认展示最新 2 条 · 含历史造句'
-                          : userExamples.length > 0
-                          ? '轻练填空与拼句将优先使用已存例句'
-                          : '点击「加入轻练」可设为填空与拼句题库'
+                          ? '默认展示最新 2 条'
+                          : '轻练填空与拼句将优先使用已存例句'
                         : '地道母语参考，可随时对照'}
                     </span>
                   </div>
@@ -590,10 +624,10 @@ export const CardView: React.FC<CardViewProps> = ({
                   )
                 )}
 
-                {/* User Examples & Historical Sentences List (Default: Top 2 Newest / Pinned First + Inline Expandable AI Critique) */}
+                {/* User Examples List (Default: Top 2 Newest / Pinned First + Inline Expandable AI Critique) */}
                 {effectiveTab === 'mine' && hasMyItems && (
                   <div className="space-y-3">
-                    {visibleMyItems.map((item, i) => {
+                    {visibleMyItems.map((eg, i) => {
                       const renderCritiqueDrawer = (
                         critiqueKey: string,
                         critique: UserSentenceRecord | null,
@@ -722,128 +756,72 @@ export const CardView: React.FC<CardViewProps> = ({
                         );
                       };
 
-                      if (item.kind === 'saved') {
-                        const eg = item.example;
-                        const itemKey = eg.id || `user-eg-${i}`;
-                        const matchedCritique = findMatchingSentenceRecord(card, eg);
-                        const dateBadge = eg.createdAt
-                          ? eg.createdAt.slice(5, 10).replace('-', '/')
-                          : undefined;
-                        const sceneLabel = eg.pinned
-                          ? '置顶主力句'
-                          : eg.scene || '我的例句';
-
-                        return (
-                          <div key={itemKey} className="space-y-1.5">
-                            <InteractiveExampleSentence
-                              sentence={eg.en}
-                              translation={eg.zh}
-                              zhHighlight={eg.zhHighlight || ''}
-                              expression={card.expression}
-                              targetChineseMeaning={card.chineseMeaning}
-                              targetCollocationHints={
-                                card.collocations?.map((c) => c.translation) || []
-                              }
-                              sceneTag={sceneLabel}
-                              metaLabel={dateBadge}
-                              scenarioDescription={eg.scenarioDescription || ''}
-                              collectedVocab={collectedVocab}
-                              onCollectExpression={onCollectExpression}
-                              onUncollectExpression={onUncollectExpression}
-                              onCopy={() => handleCopyExample(eg.en, i)}
-                              isCopied={copiedExampleIdx === i}
-                              headerActions={
-                                onUpdateCard ? (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onUpdateCard(togglePinUserExampleOnCard(card, eg))
-                                      }
-                                      className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                                        eg.pinned
-                                          ? 'text-amber-600 dark:text-amber-400 bg-amber-100/70 dark:bg-amber-950/50 hover:bg-amber-100'
-                                          : 'text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-[#FFFEFA] dark:hover:bg-stone-700'
-                                      }`}
-                                      title={eg.pinned ? '取消置顶' : '置顶为主力复习句'}
-                                      aria-label={eg.pinned ? '取消置顶' : '置顶为主力复习句'}
-                                    >
-                                      <Star
-                                        className={`w-3.5 h-3.5 ${
-                                          eg.pinned ? 'fill-amber-500 text-amber-500' : ''
-                                        }`}
-                                      />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onUpdateCard(removeUserExampleFromCard(card, eg))
-                                      }
-                                      className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-[#FFFEFA] dark:hover:bg-stone-700 transition-colors cursor-pointer"
-                                      title="移出我的例句（若全部移出，轻练将自动恢复使用系统例句）"
-                                      aria-label="移出我的例句"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  </>
-                                ) : undefined
-                              }
-                            />
-                            {renderCritiqueDrawer(itemKey, matchedCritique, eg.en)}
-                          </div>
-                        );
-                      }
-
-                      // Historical user sentence (from past review attempts)
-                      const { record, bestEn } = item;
-                      const itemKey = record.id || `hist-eg-${i}`;
-                      const datePart = record.createdAt
-                        ? record.createdAt.slice(5, 10).replace('-', '/')
+                      const itemKey = eg.id || `user-eg-${i}`;
+                      const matchedCritique = findMatchingSentenceRecord(card, eg);
+                      const dateBadge = eg.createdAt
+                        ? eg.createdAt.slice(5, 10).replace('-', '/')
                         : undefined;
-                      const scenarioNote =
-                        record.promptScenario &&
-                        !['自由造句', '自由造句实战', '自主实战造句', '日常真实造句'].includes(
-                          record.promptScenario.trim()
-                        )
-                          ? record.promptScenario.trim()
-                          : '';
+                      const sceneLabel = eg.pinned
+                        ? '置顶主力句'
+                        : eg.scene || '我的例句';
 
                       return (
                         <div key={itemKey} className="space-y-1.5">
                           <InteractiveExampleSentence
-                            sentence={bestEn}
-                            translation={scenarioNote || undefined}
+                            sentence={eg.en}
+                            translation={eg.zh}
+                            zhHighlight={eg.zhHighlight || ''}
                             expression={card.expression}
                             targetChineseMeaning={card.chineseMeaning}
                             targetCollocationHints={
                               card.collocations?.map((c) => c.translation) || []
                             }
-                            sceneTag="历史造句"
-                            metaLabel={datePart}
+                            sceneTag={sceneLabel}
+                            metaLabel={dateBadge}
+                            scenarioDescription={eg.scenarioDescription || ''}
                             collectedVocab={collectedVocab}
                             onCollectExpression={onCollectExpression}
                             onUncollectExpression={onUncollectExpression}
-                            onCopy={() => handleCopyExample(bestEn, 200 + i)}
-                            isCopied={copiedExampleIdx === 200 + i}
+                            onCopy={() => handleCopyExample(eg.en, i)}
+                            isCopied={copiedExampleIdx === i}
                             headerActions={
                               onUpdateCard ? (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onUpdateCard(
-                                      promoteHistoricalSentenceToUserExample(card, record)
-                                    )
-                                  }
-                                  className="inline-flex items-center space-x-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-amber-800 dark:text-amber-300 bg-[#FFFEFA] hover:bg-amber-50 dark:bg-stone-800 dark:hover:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 transition-colors cursor-pointer mr-0.5"
-                                  title="存入「我的例句」，后续填空与拼句将优先使用这句"
-                                >
-                                  <Bookmark className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                                  <span>加入轻练</span>
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateCard(togglePinUserExampleOnCard(card, eg))
+                                    }
+                                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                      eg.pinned
+                                        ? 'text-amber-600 dark:text-amber-400 bg-amber-100/70 dark:bg-amber-950/50 hover:bg-amber-100'
+                                        : 'text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-[#FFFEFA] dark:hover:bg-stone-700'
+                                    }`}
+                                    title={eg.pinned ? '取消置顶' : '置顶为主力复习句'}
+                                    aria-label={eg.pinned ? '取消置顶' : '置顶为主力复习句'}
+                                  >
+                                    <Star
+                                      className={`w-3.5 h-3.5 ${
+                                        eg.pinned ? 'fill-amber-500 text-amber-500' : ''
+                                      }`}
+                                    />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateCard(removeUserExampleFromCard(card, eg))
+                                    }
+                                    className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-[#FFFEFA] dark:hover:bg-stone-700 transition-colors cursor-pointer"
+                                    title="移出我的例句（若全部移出，轻练将自动恢复使用系统例句）"
+                                    aria-label="移出我的例句"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
                               ) : undefined
                             }
                           />
-                          {renderCritiqueDrawer(itemKey, record, bestEn)}
+                          {renderCritiqueDrawer(itemKey, matchedCritique, eg.en)}
                         </div>
                       );
                     })}
@@ -863,7 +841,7 @@ export const CardView: React.FC<CardViewProps> = ({
                           <>
                             <ChevronDown className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                             <span>
-                              展开其余 {hiddenMyCount} 条我的例句（共 {combinedMyItems.length} 条）
+                              展开其余 {hiddenMyCount} 条我的例句（共 {userExamples.length} 条）
                             </span>
                           </>
                         )}

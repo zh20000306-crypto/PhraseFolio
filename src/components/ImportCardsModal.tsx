@@ -14,6 +14,8 @@ import {
   Check,
   Trash2,
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   Collocation,
@@ -81,6 +83,7 @@ interface EnrichedExpressionData {
   memoryHook?: string;
   collocations?: Collocation[];
   examples?: ExampleSentence[];
+  translatedExamples?: Array<{ en: string; zh: string; zhHighlight?: string }>;
 }
 
 interface PostImportReport {
@@ -135,6 +138,8 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
   } | null>(null);
   const [editingRowIndex, setEditingRowIndex] = useState<number | null>(null);
   const [editingExprValue, setEditingExprValue] = useState<string>('');
+  const [previewPage, setPreviewPage] = useState<number>(1);
+  const [previewPageSize, setPreviewPageSize] = useState<number>(10);
   const [importReport, setImportReport] = useState<PostImportReport | null>(null);
 
   // JSON mode state
@@ -148,6 +153,7 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
 
   const excelInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
+  const previewTableScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -159,6 +165,30 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
     document.addEventListener('keydown', handleEsc);
     return () => document.removeEventListener('keydown', handleEsc);
   }, [isOpen, isImporting, onClose]);
+
+  // Reset all temporary upload, preview, pagination, and error state whenever the modal closes
+  useEffect(() => {
+    if (isOpen) return;
+    setMode('excel');
+    setExcelFileName('');
+    setParsedSheet(null);
+    setIsParsingExcel(false);
+    setAutoAiEnrich(true);
+    setMergeDuplicateExamples(true);
+    setImportProgress(null);
+    setEditingRowIndex(null);
+    setEditingExprValue('');
+    setPreviewPage(1);
+    setPreviewPageSize(10);
+    setImportReport(null);
+    setJsonFileName('');
+    setParsedJsonCards(null);
+    setJsonStrategy('merge');
+    setErrorMsg(null);
+    setIsDragging(false);
+    if (excelInputRef.current) excelInputRef.current.value = '';
+    if (jsonInputRef.current) jsonInputRef.current.value = '';
+  }, [isOpen]);
 
   const existingByKey = useMemo(() => {
     const map = new Map<string, ExpressionCard>();
@@ -224,7 +254,41 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
     };
   }, [parsedJsonCards, existingByKey]);
 
+  const totalPreviewRows = parsedSheet?.rows.length || 0;
+  const totalPreviewPages = Math.max(1, Math.ceil(totalPreviewRows / previewPageSize));
+  const safePreviewPage = Math.min(previewPage, totalPreviewPages);
+  const previewStartIndex = (safePreviewPage - 1) * previewPageSize;
+  const previewEndIndex = Math.min(totalPreviewRows, previewStartIndex + previewPageSize);
+  const pagedPreviewRows = useMemo(
+    () => (parsedSheet ? parsedSheet.rows.slice(previewStartIndex, previewEndIndex) : []),
+    [parsedSheet, previewStartIndex, previewEndIndex]
+  );
+
+  useEffect(() => {
+    if (previewPage > totalPreviewPages) {
+      setPreviewPage(totalPreviewPages);
+    }
+  }, [previewPage, totalPreviewPages]);
+
   if (!isOpen) return null;
+
+  const handleChangePreviewPage = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPreviewPages, nextPage));
+    setPreviewPage(clamped);
+    setEditingRowIndex(null);
+    setEditingExprValue('');
+    previewTableScrollRef.current?.scrollTo({ top: 0 });
+  };
+
+  const handleChangePreviewPageSize = (nextSize: number) => {
+    const anchorRowOffset = (safePreviewPage - 1) * previewPageSize;
+    const nextPage = Math.floor(anchorRowOffset / nextSize) + 1;
+    setPreviewPageSize(nextSize);
+    setPreviewPage(nextPage);
+    setEditingRowIndex(null);
+    setEditingExprValue('');
+    previewTableScrollRef.current?.scrollTo({ top: 0 });
+  };
 
   const resetExcelState = () => {
     setExcelFileName('');
@@ -233,6 +297,7 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
     setImportProgress(null);
     setEditingRowIndex(null);
     setEditingExprValue('');
+    setPreviewPage(1);
     setImportReport(null);
     if (excelInputRef.current) excelInputRef.current.value = '';
   };
@@ -345,6 +410,9 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
       }
 
       setParsedSheet(parsed);
+      setPreviewPage(1);
+      setEditingRowIndex(null);
+      setEditingExprValue('');
     } catch (err: any) {
       setParsedSheet(null);
       setErrorMsg(err?.message || '解析表格失败，请检查文件格式是否为标准 .xlsx 或 .csv');
@@ -438,6 +506,10 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
                 expression: r.expression,
                 chineseMeaning: r.chineseMeaning,
                 register: r.register,
+                examplesToTranslate: [
+                  ...r.userExamples.filter((eg) => eg.en && !eg.zh).map((eg) => eg.en),
+                  ...r.systemExamples.filter((eg) => eg.en && !eg.zh).map((eg) => eg.en),
+                ].slice(0, 6),
               })),
             });
 
@@ -497,7 +569,7 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
         const chineseMeaning =
           row.chineseMeaning ||
           (!isUnrecognized ? aiData?.chineseMeaning : '') ||
-          (isUnrecognized ? '拼写待确认（点击详情编辑）' : '待补充释义');
+          (isUnrecognized ? '拼写待确认（点击详情编辑）' : '');
 
         const phoneticUs = row.phoneticUs || (!isUnrecognized ? aiData?.phoneticUs : '') || '';
         const phoneticUk = !isUnrecognized ? aiData?.phoneticUk || '' : '';
@@ -513,35 +585,57 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
           (!isUnrecognized ? aiData?.nuance : '') ||
           (isUnrecognized
             ? '导入时未能识别该拼写，请在卡片顶部点击「编辑表达」修正拼写并重新拉取音标与例句。'
-            : '从 Excel 表格批量导入的表达，建议在复习中结合自己的生活造句巩固。');
+            : '');
 
         const collocations: Collocation[] =
           row.collocations.length > 0
             ? row.collocations
             : !isUnrecognized && Array.isArray(aiData?.collocations) && aiData.collocations.length > 0
             ? aiData.collocations
-            : isUnrecognized
+            : isUnrecognized || !chineseMeaning
             ? []
             : [{ phrase: finalExpression, translation: chineseMeaning }];
 
-        const userExampleItems: ExampleSentence[] = row.userExamples.map((eg, idx) => ({
-          id: `user-eg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${idx}`,
-          en: eg.en,
-          zh: eg.zh || '',
-          scene: '我的例句',
-          source: 'user',
-          pinned: Boolean(eg.pinned),
-          createdAt: today,
-        }));
+        const translatedByEn = new Map<string, { zh: string; zhHighlight: string }>();
+        if (Array.isArray(aiData?.translatedExamples)) {
+          for (const te of aiData.translatedExamples) {
+            const enKey = normalizeExprKey(te?.en || '');
+            const zhVal = (te?.zh || '').trim();
+            if (enKey && zhVal) {
+              translatedByEn.set(enKey, {
+                zh: zhVal,
+                zhHighlight: (te?.zhHighlight || '').trim(),
+              });
+            }
+          }
+        }
+
+        const userExampleItems: ExampleSentence[] = row.userExamples.map((eg, idx) => {
+          const translated = !eg.zh ? translatedByEn.get(normalizeExprKey(eg.en)) : undefined;
+          return {
+            id: `user-eg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${idx}`,
+            en: eg.en,
+            zh: eg.zh || translated?.zh || '',
+            zhHighlight: translated?.zhHighlight || '',
+            scene: '我的例句',
+            source: 'user',
+            pinned: Boolean(eg.pinned),
+            createdAt: today,
+          };
+        });
 
         const systemExampleItems: ExampleSentence[] =
           row.systemExamples.length > 0
-            ? row.systemExamples.slice(0, 2).map((eg) => ({
-                en: eg.en,
-                zh: eg.zh || '',
-                scene: `[${register} / 导入参考]`,
-                source: 'system' as const,
-              }))
+            ? row.systemExamples.slice(0, 2).map((eg) => {
+                const translated = !eg.zh ? translatedByEn.get(normalizeExprKey(eg.en)) : undefined;
+                return {
+                  en: eg.en,
+                  zh: eg.zh || translated?.zh || '',
+                  zhHighlight: translated?.zhHighlight || '',
+                  scene: `[${register} / 导入参考]`,
+                  source: 'system' as const,
+                };
+              })
             : !isUnrecognized && Array.isArray(aiData?.examples) && aiData.examples.length > 0
             ? aiData.examples.slice(0, 2).map((eg) => ({
                 en: eg.en,
@@ -743,7 +837,7 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 backdrop-blur-[2px] p-4"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !isImporting) onClose();
+        if (e.target === e.currentTarget && !isImporting) handleCloseModal();
       }}
     >
       <div
@@ -1035,7 +1129,7 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
                     <div className="px-3 py-1.5 bg-[#FAF6F0]/80 dark:bg-stone-800/40 border-b border-[#EFE8DC] dark:border-stone-800 text-[11px] text-stone-500 dark:text-stone-400">
                       提示：若发现拼写有误，可直接点击表达行内修改或删除，无需回到 Excel 重改
                     </div>
-                    <div className="max-h-56 overflow-y-auto">
+                    <div ref={previewTableScrollRef} className="max-h-64 overflow-y-auto">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead className="sticky top-0 bg-[#F5EFE6] dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-b border-[#E5D9C8] dark:border-stone-700">
                           <tr>
@@ -1047,7 +1141,7 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#EFE8DC] dark:divide-stone-800/80">
-                          {parsedSheet.rows.slice(0, 100).map((row) => {
+                          {pagedPreviewRows.map((row) => {
                             const isDup = existingByKey.has(normalizeExprKey(row.expression));
                             const isEditing = editingRowIndex === row.rowIndex;
                             return (
@@ -1155,9 +1249,50 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
                         </tbody>
                       </table>
                     </div>
-                    {parsedSheet.rows.length > 100 && (
-                      <div className="px-3 py-1.5 bg-[#FAF6F0] dark:bg-stone-800/50 text-[11px] text-stone-500 text-center border-t border-[#EFE8DC] dark:border-stone-800">
-                        仅预览前 100 条，确认后将完整导入全部 {parsedSheet.rows.length} 条记录
+                    {totalPreviewRows > 10 && (
+                      <div className="px-3 py-2 bg-[#FAF6F0] dark:bg-stone-800/50 border-t border-[#EFE8DC] dark:border-stone-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500 dark:text-stone-400">
+                        <span className="tabular-nums">
+                          第 {previewStartIndex + 1}–{previewEndIndex} 条 / 共 {totalPreviewRows} 条（确认后全量导入）
+                        </span>
+                        <div className="flex items-center space-x-2">
+                          <label className="inline-flex items-center space-x-1">
+                            <span>每页</span>
+                            <select
+                              value={previewPageSize}
+                              disabled={isImporting}
+                              onChange={(e) => handleChangePreviewPageSize(Number(e.target.value))}
+                              aria-label="每页预览条数"
+                              className="px-1.5 py-0.5 rounded-md border border-[#DFD5C5] dark:border-stone-700 bg-[#FFFEFA] dark:bg-stone-900 text-stone-700 dark:text-stone-200 text-[11px] font-medium focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer disabled:opacity-40"
+                            >
+                              <option value={10}>10 条</option>
+                              <option value={20}>20 条</option>
+                              <option value={50}>50 条</option>
+                            </select>
+                          </label>
+                          <div className="inline-flex items-center space-x-1">
+                            <button
+                              type="button"
+                              disabled={safePreviewPage <= 1 || isImporting}
+                              onClick={() => handleChangePreviewPage(safePreviewPage - 1)}
+                              aria-label="上一页"
+                              className="p-1 rounded-md border border-[#DFD5C5] dark:border-stone-700 bg-[#FFFEFA] dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:bg-[#F3ECE1] dark:hover:bg-stone-800 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                            >
+                              <ChevronLeft className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="px-1.5 font-medium text-stone-700 dark:text-stone-300 tabular-nums">
+                              {safePreviewPage} / {totalPreviewPages}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={safePreviewPage >= totalPreviewPages || isImporting}
+                              onClick={() => handleChangePreviewPage(safePreviewPage + 1)}
+                              aria-label="下一页"
+                              className="p-1 rounded-md border border-[#DFD5C5] dark:border-stone-700 bg-[#FFFEFA] dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:bg-[#F3ECE1] dark:hover:bg-stone-800 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                            >
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     )}
                   </div>

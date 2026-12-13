@@ -24,11 +24,13 @@ import {
   BookmarkCheck,
   ChevronDown,
   ChevronUp,
+  Headphones,
 } from 'lucide-react';
 import {
   CollectSentenceContext,
   CollectedVocabItem,
   DictionaryLookupResult,
+  ExampleSentence,
   ExpressionCard,
   ReviewGrade,
   SentenceEvaluationResult,
@@ -73,8 +75,11 @@ import {
   containsChineseCharacters,
   getFallbackInspirationTopics,
   getPracticeExamples,
+  getSystemExamples,
   getUserExamples,
+  hasRealChineseMeaning,
   InspirationTopic,
+  isPlaceholderMeaning,
   isSentenceAlreadySavedAsUserExample,
   normalizeInspirationTopic,
 } from '../utils/userExamples';
@@ -146,10 +151,12 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
   const liteCardId = liteQueueIds[liteIndex];
   const liteCard = cards.find((c) => c.id === liteCardId);
 
-  const { examples: validExamples, usingUserExamples } = useMemo(
-    () => getPracticeExamples(liteCard),
-    [liteCard]
-  );
+  const {
+    examples: validExamples,
+    usingUserExamples,
+    hasRealExamples,
+  } = useMemo(() => getPracticeExamples(liteCard), [liteCard]);
+  const liteHasRealMeaning = useMemo(() => hasRealChineseMeaning(liteCard), [liteCard]);
   const userSavedExampleCount = useMemo(() => getUserExamples(liteCard).length, [liteCard]);
 
   const [exampleIdx, setExampleIdx] = useState(0);
@@ -194,6 +201,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
   useEffect(() => {
     if (
       !liteCard ||
+      !hasRealExamples ||
       !currentExample?.en ||
       !currentExample?.zh ||
       effectiveLiteZhHighlight ||
@@ -229,6 +237,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     };
   }, [
     liteCard,
+    hasRealExamples,
     currentExample?.en,
     currentExample?.zh,
     effectiveLiteZhHighlight,
@@ -252,6 +261,12 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
   const [lastSubmittedMixedChinese, setLastSubmittedMixedChinese] = useState(false);
   const [saveExampleChoice, setSaveExampleChoice] = useState<'original' | 'polished'>('polished');
   const [justSavedAsMyExample, setJustSavedAsMyExample] = useState(false);
+  const [isEnrichingLiteCard, setIsEnrichingLiteCard] = useState(false);
+  const [enrichLiteError, setEnrichLiteError] = useState<string | null>(null);
+  const [enrichLiteQuotaBlocked, setEnrichLiteQuotaBlocked] = useState(false);
+  const [isTranslatingExample, setIsTranslatingExample] = useState(false);
+  const [translateExampleError, setTranslateExampleError] = useState<string | null>(null);
+  const [isPlayingPromptAudio, setIsPlayingPromptAudio] = useState(false);
 
   // Stage 1: Automatic mastery scaffolding + combo streak + sound effects
   const recommendedPracticeMode = useMemo<PracticeStageMode>(
@@ -400,11 +415,46 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     setLastSubmittedMixedChinese(false);
     setSaveExampleChoice('polished');
     setJustSavedAsMyExample(false);
+    setIsEnrichingLiteCard(false);
+    setEnrichLiteError(null);
+    setEnrichLiteQuotaBlocked(false);
+    setIsTranslatingExample(false);
+    setTranslateExampleError(null);
+    setIsPlayingPromptAudio(false);
     attemptRecordIdRef.current = null;
     setExampleIdx(0);
     setShowClue(true);
     setPracticeMode(getRecommendedPracticeMode(liteCard));
   }, [liteCard?.id]);
+
+  // Reset inline translation error / prompt audio indicator when switching example or stage
+  useEffect(() => {
+    setTranslateExampleError(null);
+    setIsPlayingPromptAudio(false);
+  }, [liteCard?.id, exampleIdx, practiceMode]);
+
+  // High-priority audio prefetch for Chunks mode when the example lacks Chinese translation (听原声拼句)
+  useEffect(() => {
+    const enText = (currentExample?.en || '').trim();
+    const zhText = (currentExample?.zh || '').trim();
+    if (
+      activeMode === 'daily_lite' &&
+      !isBatchFinished &&
+      practiceMode === 'chunks' &&
+      hasRealExamples &&
+      enText &&
+      !zhText
+    ) {
+      prefetchEnglishAudio(enText, 'us', 'high');
+    }
+  }, [
+    activeMode,
+    isBatchFinished,
+    practiceMode,
+    hasRealExamples,
+    currentExample?.en,
+    currentExample?.zh,
+  ]);
 
   // Silently pre-warm audio for active + upcoming review cards so clicking play feels instant
   useEffect(() => {
@@ -608,6 +658,250 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     }
   };
 
+  const handleEnrichLiteCard = async () => {
+    if (!liteCard || isEnrichingLiteCard) return;
+    setIsEnrichingLiteCard(true);
+    setEnrichLiteError(null);
+    setEnrichLiteQuotaBlocked(false);
+
+    try {
+      const cleanExpr = liteCard.expression.trim().replace(/\s+/g, ' ');
+      const existingMeaning = !isPlaceholderMeaning(liteCard.chineseMeaning)
+        ? liteCard.chineseMeaning.trim()
+        : '';
+
+      const lookupKey = cleanExpr.toLowerCase();
+      let aiData: any = null;
+
+      const existingUserExamples = getUserExamples(liteCard);
+      const untranslatedUserSentences = existingUserExamples
+        .filter((eg) => eg.en && !(eg.zh || '').trim())
+        .map((eg) => eg.en.trim())
+        .slice(0, 6);
+
+      try {
+        const resp = await postJson<{
+          enrichedByKey?: Record<string, any>;
+        }>('/api/enrich-expressions-batch', {
+          items: [
+            {
+              expression: cleanExpr,
+              chineseMeaning: existingMeaning,
+              register: liteCard.register,
+              ...(untranslatedUserSentences.length > 0
+                ? { examplesToTranslate: untranslatedUserSentences }
+                : {}),
+            },
+          ],
+        });
+
+        aiData =
+          resp?.enrichedByKey?.[lookupKey] ||
+          (resp?.enrichedByKey ? Object.values(resp.enrichedByKey)[0] : null);
+      } catch (batchErr: any) {
+        if (isQuotaLimitError(batchErr)) {
+          throw batchErr;
+        }
+        // Single-card resilient fallback to /api/analyze-expression
+        const singleResp = await postJson<any>('/api/analyze-expression', {
+          expression: cleanExpr,
+          contextHint: existingMeaning,
+        });
+        if (singleResp && (singleResp.chineseMeaning || Array.isArray(singleResp.examples))) {
+          aiData = {
+            ...singleResp,
+            spellingStatus: 'valid',
+          };
+        } else {
+          throw batchErr;
+        }
+      }
+
+      if (!aiData || aiData.spellingStatus === 'unrecognized') {
+        setEnrichLiteError(
+          '未能识别该英文表达的拼写，建议先去「表达库」点击卡片详情修正拼写，或先点下方「先去自由造句」。'
+        );
+        return;
+      }
+
+      const finalExpr = (aiData.expression || cleanExpr).trim();
+      const register = aiData.register === '职场' ? '职场' : liteCard.register || '日常生活';
+      const translatedMap = new Map<string, { zh: string; zhHighlight: string }>();
+      if (Array.isArray(aiData.translatedExamples)) {
+        for (const item of aiData.translatedExamples) {
+          const enKey = String(item?.en || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          const zhVal = String(item?.zh || '').trim();
+          const zhHl = String(item?.zhHighlight || '').trim();
+          if (enKey && zhVal) {
+            translatedMap.set(enKey, {
+              zh: zhVal,
+              zhHighlight: zhHl && zhVal.includes(zhHl) ? zhHl : '',
+            });
+          }
+        }
+      }
+      const hydratedUserExamples = existingUserExamples.map((eg) => {
+        if ((eg.zh || '').trim()) return eg;
+        const matched = translatedMap.get(eg.en.trim().toLowerCase().replace(/\s+/g, ' '));
+        if (!matched) return eg;
+        return {
+          ...eg,
+          zh: matched.zh,
+          zhHighlight: eg.zhHighlight || matched.zhHighlight,
+        };
+      });
+      const refreshedSystemExamples: ExampleSentence[] = Array.isArray(aiData.examples)
+        ? aiData.examples
+            .slice(0, 2)
+            .map((eg: any) => ({
+              en: String(eg?.en || '').trim(),
+              zh: String(eg?.zh || '').trim(),
+              zhHighlight: String(eg?.zhHighlight || '').trim(),
+              scene: String(eg?.scene || `[${register} / 真实语境]`).trim(),
+              scenarioDescription: String(eg?.scenarioDescription || '').trim(),
+              source: 'system' as const,
+            }))
+            .filter((eg: ExampleSentence) => eg.en)
+        : getSystemExamples(liteCard);
+
+      if (hydratedUserExamples.length === 0 && refreshedSystemExamples.length === 0) {
+        setEnrichLiteError('暂未拉取到可用例句，请稍后重试或直接去「自由造句」。');
+        return;
+      }
+
+      const aiMeaning =
+        typeof aiData.chineseMeaning === 'string' && !isPlaceholderMeaning(aiData.chineseMeaning)
+          ? aiData.chineseMeaning.trim()
+          : '';
+
+      onUpdateCard({
+        ...liteCard,
+        expression: finalExpr,
+        phoneticUs: aiData.phoneticUs || liteCard.phoneticUs,
+        phoneticUk: aiData.phoneticUk || liteCard.phoneticUk,
+        partOfSpeech: aiData.partOfSpeech || liteCard.partOfSpeech,
+        chineseMeaning: existingMeaning || aiMeaning || liteCard.chineseMeaning,
+        englishDefinition: aiData.englishDefinition || liteCard.englishDefinition,
+        register,
+        tags: [register],
+        level: aiData.level || liteCard.level,
+        nuance: aiData.nuance || liteCard.nuance,
+        memoryHook: aiData.memoryHook || liteCard.memoryHook,
+        collocations:
+          Array.isArray(aiData.collocations) && aiData.collocations.length > 0
+            ? aiData.collocations
+            : liteCard.collocations,
+        examples: [...hydratedUserExamples, ...refreshedSystemExamples],
+        sentencePrompt: `请在真实场景中用 "${finalExpr}" 造一个句子。`,
+      });
+      setExampleIdx(0);
+    } catch (err: any) {
+      if (isQuotaLimitError(err)) {
+        setEnrichLiteQuotaBlocked(true);
+        setEnrichLiteError(err?.message || '今日 AI 补全次数已用完，可登录获取更多额度或先去自由造句。');
+      } else {
+        setEnrichLiteError(err?.message || 'AI 补全暂时不可用，请稍后重试或先去自由造句。');
+      }
+    } finally {
+      setIsEnrichingLiteCard(false);
+    }
+  };
+
+  const handlePlayPromptAudio = () => {
+    const enText = (currentExample?.en || '').trim();
+    if (!enText) return;
+    setIsPlayingPromptAudio(true);
+    speakEnglish(enText, 'us', () => {
+      setIsPlayingPromptAudio(false);
+    });
+  };
+
+  const handleTranslateCurrentExample = async () => {
+    if (!liteCard || !onUpdateCard || !currentExample?.en || isTranslatingExample) return;
+    const targetEn = currentExample.en.trim();
+    if (!targetEn) return;
+
+    setIsTranslatingExample(true);
+    setTranslateExampleError(null);
+
+    try {
+      const cleanExpr = liteCard.expression.trim().replace(/\s+/g, ' ');
+      const existingMeaning = !isPlaceholderMeaning(liteCard.chineseMeaning)
+        ? liteCard.chineseMeaning.trim()
+        : '';
+      const lookupKey = cleanExpr.toLowerCase();
+
+      const resp = await postJson<{
+        enrichedByKey?: Record<string, any>;
+      }>('/api/enrich-expressions-batch', {
+        items: [
+          {
+            expression: cleanExpr,
+            chineseMeaning: existingMeaning,
+            register: liteCard.register,
+            examplesToTranslate: [targetEn],
+          },
+        ],
+      });
+
+      const aiData =
+        resp?.enrichedByKey?.[lookupKey] ||
+        (resp?.enrichedByKey ? Object.values(resp.enrichedByKey)[0] : null);
+
+      const targetKey = targetEn.toLowerCase().replace(/\s+/g, ' ');
+      const translatedList: Array<{ en?: string; zh?: string; zhHighlight?: string }> = Array.isArray(
+        aiData?.translatedExamples
+      )
+        ? aiData.translatedExamples
+        : [];
+      const matched =
+        translatedList.find(
+          (item) => String(item?.en || '').trim().toLowerCase().replace(/\s+/g, ' ') === targetKey
+        ) || translatedList[0];
+
+      const nextZh = String(matched?.zh || '').trim();
+      const rawHighlight = String(matched?.zhHighlight || '').trim();
+      const nextHighlight = rawHighlight && nextZh.includes(rawHighlight) ? rawHighlight : '';
+
+      if (!nextZh) {
+        setTranslateExampleError('暂未能生成译文，请稍后重试');
+        return;
+      }
+
+      const nextExamples = (liteCard.examples || []).map((eg) => {
+        const isTarget =
+          currentExample.id && eg.id
+            ? eg.id === currentExample.id
+            : eg.en.trim().toLowerCase().replace(/\s+/g, ' ') === targetKey;
+        if (!isTarget) return eg;
+        return {
+          ...eg,
+          zh: nextZh,
+          zhHighlight: nextHighlight || eg.zhHighlight,
+        };
+      });
+
+      const aiMeaning =
+        typeof aiData?.chineseMeaning === 'string' && !isPlaceholderMeaning(aiData.chineseMeaning)
+          ? aiData.chineseMeaning.trim()
+          : '';
+
+      onUpdateCard({
+        ...liteCard,
+        chineseMeaning: existingMeaning || aiMeaning || liteCard.chineseMeaning,
+        examples: nextExamples,
+      });
+    } catch (err: any) {
+      if (isQuotaLimitError(err)) {
+        setTranslateExampleError(err?.message || '今日 AI 补译次数已用完');
+      } else {
+        setTranslateExampleError(err?.message || '补译失败，请稍后重试');
+      }
+    } finally {
+      setIsTranslatingExample(false);
+    }
+  };
+
   const handleEvaluateLite = async () => {
     if (!userInput.trim() || isEvaluating || !liteCard) return;
 
@@ -652,6 +946,18 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
       // Immediately persist evaluated sentence to library history (upsert by attempt ID)
       const recordId = attemptRecordIdRef.current || `sent-rec-${Date.now()}`;
       attemptRecordIdRef.current = recordId;
+      const hasPureEnglishNative = Boolean(
+        data.nativeAlternative &&
+          data.nativeAlternative.trim() &&
+          !containsChineseCharacters(data.nativeAlternative)
+      );
+      const resolvedRecordZh = hasPureEnglishNative
+        ? (data.nativeZhTranslation || data.userZhTranslation || '').trim()
+        : (data.userZhTranslation || data.nativeZhTranslation || '').trim();
+      const resolvedRecordZhHighlight = hasPureEnglishNative
+        ? (data.nativeZhHighlight || data.userZhHighlight || '').trim()
+        : (data.userZhHighlight || data.nativeZhHighlight || '').trim();
+
       const record: UserSentenceRecord = {
         id: recordId,
         sentence: userInput.trim(),
@@ -666,6 +972,13 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
         nativeAlternative: data.nativeAlternative,
         alternativeAnalysis: data.alternativeAnalysis,
         praisePoints: data.praisePoints,
+        zhTranslation: resolvedRecordZh || undefined,
+        zhHighlight:
+          resolvedRecordZh &&
+          resolvedRecordZhHighlight &&
+          resolvedRecordZh.includes(resolvedRecordZhHighlight)
+            ? resolvedRecordZhHighlight
+            : undefined,
         createdAt: formatDate(),
       };
 
@@ -718,13 +1031,13 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
       en,
       zh:
         zh ||
-        (liteCard?.chineseMeaning
+        (liteHasRealMeaning && liteCard?.chineseMeaning
           ? `在真实生活中表达“${liteCard.chineseMeaning}”`
           : '我的个人真实造句'),
       zhHighlight: zhHighlight && zh.includes(zhHighlight) ? zhHighlight : '',
       isOriginal: useOriginal,
     };
-  }, [evaluation, saveExampleChoice, canSaveOriginalVersion, userInput, liteCard?.chineseMeaning]);
+  }, [evaluation, saveExampleChoice, canSaveOriginalVersion, userInput, liteHasRealMeaning, liteCard?.chineseMeaning]);
 
   const isCandidateAlreadySaved = useMemo(() => {
     if (!liteCard || !selectedExampleCandidate?.en) return false;
@@ -900,7 +1213,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
       setFlashMasteredIds((prev) =>
         prev.includes(currentFlashCard.id) ? prev : [...prev, currentFlashCard.id]
       );
-    } else {
+    } else if (hasRealChineseMeaning(currentFlashCard)) {
       // Queue forgotten ('again') & fuzzy ('hard') cards AFTER all initial cards have been gone through once
       setFlashQueue((prev) => [
         ...prev,
@@ -912,6 +1225,12 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
         },
       ]);
       nextQueueLen += 1;
+    } else {
+      // Card lacks a real Chinese meaning (e.g. imported without AI enrich & skipped in-place enrich):
+      // SRS schedule is already shortened by updateCardWithReview; skip meaning quiz & zh_recall to avoid placeholder quizzes
+      setFlashMasteredIds((prev) =>
+        prev.includes(currentFlashCard.id) ? prev : [...prev, currentFlashCard.id]
+      );
     }
 
     const nextIdx = flashIndex + 1;
@@ -1316,6 +1635,8 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
           collectedVocab={collectedVocab}
           onCollectExpression={onCollectExpression}
           onUncollectExpression={onUncollectExpression}
+          onUpdateCard={onUpdateCard}
+          onOpenAuth={onOpenAuth}
           onCommitRecall={handleFlashCommitRecall}
           onCommitQuiz={handleFlashCommitQuiz}
           onCommitZhRecall={handleFlashCommitZhRecall}
@@ -1500,6 +1821,10 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
                   <BookmarkCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                   <span>我的例句</span>
                 </span>
+              ) : !hasRealExamples ? (
+                <span className="font-semibold text-amber-800 dark:text-amber-300 truncate">
+                  待补全语境 · {liteCard.register || '日常生活'}
+                </span>
               ) : (
                 <span className="font-semibold text-[#8A4B0F] dark:text-amber-300 truncate">
                   {currentExample?.scene || '生活语境'}
@@ -1590,47 +1915,301 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
           </div>
         </div>
 
-        {/* Communicative Context Prompt: Cloze/Chunks show example Chinese; Freewrite shows expression + optional inspiration */}
+        {/* Communicative Context Prompt: Cloze/Chunks show example Chinese; missing-context cards show 1-click enrich fallback; Freewrite shows expression + optional inspiration */}
         {practiceMode !== 'freewrite' ? (
-          <div className="space-y-3 relative z-10">
-            {!usingUserExamples && currentExample?.scenarioDescription && (
-              <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
-                💡 情境：{currentExample.scenarioDescription}
-              </p>
-            )}
+          !hasRealExamples ? (
+            <div className="space-y-4 relative z-10">
+              <div className="p-5 sm:p-6 rounded-2xl bg-[#FAF6F0] dark:bg-stone-800/60 border border-[#EAE2D6] dark:border-stone-700/70 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1.5 min-w-0">
+                    <span className="inline-flex items-center space-x-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>
+                        {liteHasRealMeaning
+                          ? '该表达暂缺真实例句，无法直接挖空或拼句'
+                          : '该表达仅有英文，暂缺中文释义与真实例句'}
+                      </span>
+                    </span>
 
-            {/* Chinese Thought Sentence (Full context with target expression highlighted in deep warm amber bold) */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-[#FAF6F0] dark:bg-stone-800/60 border border-[#EAE2D6] dark:border-stone-700/70">
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="text-[11px] font-semibold text-stone-400 dark:text-stone-500">
-                  此时你想表达：
-                </span>
-                {usingUserExamples && (
-                  <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
-                    来自你的造句
-                  </span>
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <span className="text-2xl sm:text-3xl font-extrabold font-serif text-stone-900 dark:text-stone-100 tracking-tight">
+                        {liteCard.expression}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => speakEnglish(liteCard.expression)}
+                        className="p-1.5 rounded-lg text-amber-700 dark:text-amber-300 hover:bg-[#F6EBDA] dark:hover:bg-amber-900/50 transition-colors cursor-pointer"
+                        title="朗读该表达发音"
+                      >
+                        <Volume2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {liteHasRealMeaning ? (
+                      <p className="text-sm sm:text-base font-medium text-amber-900 dark:text-amber-200">
+                        {liteCard.chineseMeaning}
+                      </p>
+                    ) : (
+                      <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 leading-relaxed">
+                        导入时未补充中文含义与例句，系统不会用模板假句勉强出题。点下方一键补全后，即可立刻解锁选词填空与意群拼句。
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {enrichLiteError && (
+                  <div className="p-3 rounded-xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-200/80 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-start space-x-2 min-w-0">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span className="leading-relaxed">{enrichLiteError}</span>
+                    </div>
+                    {enrichLiteQuotaBlocked && onOpenAuth ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuth('register')}
+                        className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700 transition-colors cursor-pointer shrink-0"
+                      >
+                        登录解锁额度
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleEnrichLiteCard}
+                        disabled={isEnrichingLiteCard}
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-stone-800 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[11px] font-semibold hover:bg-rose-100/70 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                      >
+                        点击重试
+                      </button>
+                    )}
+                  </div>
                 )}
+
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleEnrichLiteCard}
+                    disabled={isEnrichingLiteCard}
+                    className="inline-flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold shadow-2xs transition-colors cursor-pointer"
+                  >
+                    {isEnrichingLiteCard ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-4 h-4" />
+                    )}
+                    <span>
+                      {isEnrichingLiteCard
+                        ? '正在补全音标、释义与例句...'
+                        : liteHasRealMeaning
+                        ? '一键 AI 补全例句并开始练习'
+                        : '一键 AI 补全释义与例句'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPracticeMode('freewrite')}
+                    disabled={isEnrichingLiteCard}
+                    className="inline-flex items-center space-x-1.5 px-4 py-2.5 rounded-xl bg-[#FFFEFA] dark:bg-stone-800 hover:bg-[#F3ECE1] dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 border border-[#EAE2D6] dark:border-stone-600 text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+                  >
+                    <span>先去自由造句</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-              <p className="text-lg sm:text-xl font-semibold font-serif text-stone-800 dark:text-stone-200 leading-relaxed tracking-tight">
-                “
-                {liteZhSegments.length > 0
-                  ? liteZhSegments.map((seg, idx) =>
-                      seg.kind === 'target' ? (
-                        <span
-                          key={idx}
-                          className="text-amber-700 dark:text-amber-300 font-extrabold"
-                        >
-                          {seg.text}
-                        </span>
-                      ) : (
-                        <React.Fragment key={idx}>{seg.text}</React.Fragment>
-                      )
-                    )
-                  : currentExample?.zh}
-                ”
-              </p>
+
+              <div className="pt-2 border-t border-[#EFE8DC] dark:border-stone-800 flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => handleLiteProgress('again')}
+                  className="py-2.5 px-4 rounded-xl border border-[#EAE2D6] dark:border-stone-700 bg-[#FAF6F0] dark:bg-stone-800/60 hover:bg-[#F3ECE1] text-stone-600 dark:text-stone-300 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  跳过 · 稍后巩固
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLiteProgress('good')}
+                  className="py-2.5 px-4 rounded-xl bg-stone-900 dark:bg-amber-600 hover:bg-stone-800 dark:hover:bg-amber-500 text-white text-xs font-semibold inline-flex items-center space-x-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>已掌握 · 下一句</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="space-y-3 relative z-10">
+              {!usingUserExamples && currentExample?.scenarioDescription && (
+                <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
+                  💡 情境：{currentExample.scenarioDescription}
+                </p>
+              )}
+
+              {/* Chinese Thought Sentence (Full context with target expression highlighted; listening-first fallback for untranslated Chunks, non-spoiling fallback for untranslated Cloze) */}
+              {(() => {
+                const trimmedExampleZh = (currentExample?.zh || '').trim();
+                const fallbackMeaning = (liteCard.chineseMeaning || '').trim();
+                const safeEngDef =
+                  !liteHasRealMeaning &&
+                  liteCard.englishDefinition &&
+                  !liteCard.englishDefinition
+                    .toLowerCase()
+                    .includes(liteCard.expression.trim().toLowerCase())
+                    ? liteCard.englishDefinition.trim()
+                    : '';
+                const isChunksListeningFallback =
+                  !trimmedExampleZh && practiceMode === 'chunks' && Boolean(currentExample?.en);
+
+                if (isChunksListeningFallback) {
+                  return (
+                    <div className="p-4 sm:p-5 rounded-2xl bg-[#FAF6F0] dark:bg-stone-800/60 border border-[#EAE2D6] dark:border-stone-700/70 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                          <Headphones className="w-3.5 h-3.5" />
+                          <span>听原声拼句</span>
+                        </span>
+                        <div className="flex items-center gap-2.5">
+                          {usingUserExamples && (
+                            <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                              来自你的造句
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={handleTranslateCurrentExample}
+                            disabled={isTranslatingExample}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-500 dark:text-stone-400 hover:text-amber-700 dark:hover:text-amber-300 disabled:opacity-60 transition-colors cursor-pointer"
+                            title="AI 为此例句补全中文翻译（不改写你的英文原句）"
+                          >
+                            {isTranslatingExample ? (
+                              <RefreshCw className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-3 h-3" />
+                            )}
+                            <span>{isTranslatingExample ? '补译中...' : '补全中文'}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={handlePlayPromptAudio}
+                          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer shadow-xs ${
+                            isPlayingPromptAudio
+                              ? 'bg-amber-700 text-white ring-2 ring-amber-300/70 dark:ring-amber-600/50'
+                              : 'bg-stone-900 dark:bg-amber-600 hover:bg-stone-800 dark:hover:bg-amber-500 text-white'
+                          }`}
+                        >
+                          <Volume2
+                            className={`w-4 h-4 ${isPlayingPromptAudio ? 'animate-pulse' : ''}`}
+                          />
+                          <span>{isPlayingPromptAudio ? '正在播放原声...' : '播放原声例句'}</span>
+                        </button>
+
+                        {liteHasRealMeaning ? (
+                          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/85 dark:bg-stone-900/60 border border-[#E5DACB] dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300">
+                            <span className="text-stone-400 dark:text-stone-500">目标含义</span>
+                            <span className="font-bold text-amber-800 dark:text-amber-300">
+                              {fallbackMeaning}
+                            </span>
+                          </div>
+                        ) : safeEngDef ? (
+                          <div className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
+                            {safeEngDef}
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
+                        当前例句暂未附中文翻译 · 先听原声，再按语序点选下方词块即可（也可点右上角补全中文）
+                      </p>
+
+                      {translateExampleError && (
+                        <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                          {translateExampleError}
+                        </p>
+                      )}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="p-4 sm:p-5 rounded-2xl bg-[#FAF6F0] dark:bg-stone-800/60 border border-[#EAE2D6] dark:border-stone-700/70">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                      <span className="text-[11px] font-semibold text-stone-400 dark:text-stone-500">
+                        {trimmedExampleZh
+                          ? '此时你想表达：'
+                          : '当前例句未附中文翻译 · 核心含义：'}
+                      </span>
+                      <div className="flex items-center gap-2.5">
+                        {usingUserExamples && (
+                          <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                            来自你的造句
+                          </span>
+                        )}
+                        {!trimmedExampleZh && currentExample?.en && (
+                          <button
+                            type="button"
+                            onClick={handleTranslateCurrentExample}
+                            disabled={isTranslatingExample}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-500 dark:text-stone-400 hover:text-amber-700 dark:hover:text-amber-300 disabled:opacity-60 transition-colors cursor-pointer"
+                            title="AI 为此例句补全中文翻译（不改写你的英文原句）"
+                          >
+                            {isTranslatingExample ? (
+                              <RefreshCw className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-3 h-3" />
+                            )}
+                            <span>{isTranslatingExample ? '补译中...' : '补全中文'}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {trimmedExampleZh ? (
+                      <p className="text-lg sm:text-xl font-semibold font-serif text-stone-800 dark:text-stone-200 leading-relaxed tracking-tight">
+                        “
+                        {liteZhSegments.length > 0
+                          ? liteZhSegments.map((seg, idx) =>
+                              seg.kind === 'target' ? (
+                                <span
+                                  key={idx}
+                                  className="text-amber-700 dark:text-amber-300 font-extrabold"
+                                >
+                                  {seg.text}
+                                </span>
+                              ) : (
+                                <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                              )
+                            )
+                          : trimmedExampleZh}
+                        ”
+                      </p>
+                    ) : liteHasRealMeaning ? (
+                      <p className="text-lg sm:text-xl font-semibold font-serif text-stone-800 dark:text-stone-200 leading-relaxed tracking-tight">
+                        表达「
+                        <span className="text-amber-700 dark:text-amber-300 font-extrabold">
+                          {fallbackMeaning}
+                        </span>
+                        」
+                      </p>
+                    ) : safeEngDef ? (
+                      <p className="text-base sm:text-lg font-medium font-serif text-stone-700 dark:text-stone-200 leading-relaxed">
+                        {safeEngDef}
+                      </p>
+                    ) : (
+                      <p className="text-sm font-medium text-stone-500 dark:text-stone-400 leading-relaxed">
+                        请结合本卡语境，选出对应的地道英文表达（可点右上角「补全中文」或去卡片详情补充）
+                      </p>
+                    )}
+                    {!trimmedExampleZh && translateExampleError && (
+                      <p className="mt-1.5 text-[11px] text-rose-600 dark:text-rose-400">
+                        {translateExampleError}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          )
         ) : (
           <div className="space-y-3 relative z-10">
             <div className="p-4 sm:p-5 rounded-2xl bg-[#FAF6F0] dark:bg-stone-800/60 border border-[#EAE2D6] dark:border-stone-700/70 space-y-3">
@@ -1658,9 +2237,30 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
                       <span className="text-sm text-stone-400 italic">已隐藏英文（盲测模式中）</span>
                     )}
                   </div>
-                  <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
-                    {liteCard.chineseMeaning}
-                  </p>
+                  {liteHasRealMeaning ? (
+                    <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
+                      {liteCard.chineseMeaning}
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <span className="text-xs text-stone-500 dark:text-stone-400">
+                        暂无中文释义 · 造句保存后即可自动作为「我的例句」复习
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleEnrichLiteCard}
+                        disabled={isEnrichingLiteCard}
+                        className="inline-flex items-center space-x-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        {isEnrichingLiteCard ? (
+                          <RefreshCw className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3 h-3" />
+                        )}
+                        <span>{isEnrichingLiteCard ? '补全中...' : '一键补全释义与例句'}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex items-center space-x-2 shrink-0">
@@ -1689,6 +2289,33 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
                   </button>
                 </div>
               </div>
+
+              {enrichLiteError && (
+                <div className="p-2.5 rounded-xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-200/80 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-start space-x-2 min-w-0">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span className="leading-relaxed">{enrichLiteError}</span>
+                  </div>
+                  {enrichLiteQuotaBlocked && onOpenAuth ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenAuth('register')}
+                      className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700 transition-colors cursor-pointer shrink-0"
+                    >
+                      登录解锁额度
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleEnrichLiteCard}
+                      disabled={isEnrichingLiteCard}
+                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-stone-800 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[11px] font-semibold hover:bg-rose-100/70 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                      点击重试
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Optional Inspiration Topic Helper */}
               <div className="pt-2.5 border-t border-[#EAE2D6]/80 dark:border-stone-700/60">
@@ -1803,16 +2430,18 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
           </div>
         )}
 
-        {practiceMode !== 'freewrite' && currentExample ? (
-          <InteractivePracticeStage
-            mode={practiceMode}
-            card={liteCard}
-            example={currentExample}
-            allCards={cards}
-            combo={sessionCombo}
-            onExerciseOutcome={handleExerciseOutcome}
-            onAdvance={handleLiteProgress}
-          />
+        {practiceMode !== 'freewrite' ? (
+          hasRealExamples && currentExample ? (
+            <InteractivePracticeStage
+              mode={practiceMode}
+              card={liteCard}
+              example={currentExample}
+              allCards={cards}
+              combo={sessionCombo}
+              onExerciseOutcome={handleExerciseOutcome}
+              onAdvance={handleLiteProgress}
+            />
+          ) : null
         ) : (
           <>
 

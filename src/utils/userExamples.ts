@@ -37,6 +37,33 @@ export function getOrderedCardExamples(card?: ExpressionCard | null): ExampleSen
   return [...userExamples, ...systemExamples];
 }
 
+export function isPlaceholderMeaning(meaning?: string | null): boolean {
+  const trimmed = (meaning || '').trim();
+  if (!trimmed) return true;
+  if (trimmed === '待补充释义') return true;
+  if (trimmed.startsWith('拼写待确认')) return true;
+  return false;
+}
+
+export function hasRealChineseMeaning(card?: ExpressionCard | null): boolean {
+  return Boolean(card && !isPlaceholderMeaning(card.chineseMeaning));
+}
+
+export function isTemplatePlaceholderNuance(nuance?: string | null): boolean {
+  const trimmed = (nuance || '').trim();
+  if (!trimmed) return false;
+  return (
+    /^示例\s*[：:].*(?:只填|自动\s*AI\s*补全|导入时)/i.test(trimmed) ||
+    trimmed.includes('只填「地道表达」即可')
+  );
+}
+
+export function getCleanNuance(nuance?: string | null): string {
+  const trimmed = (nuance || '').trim();
+  if (!trimmed || isTemplatePlaceholderNuance(trimmed)) return '';
+  return trimmed;
+}
+
 /**
  * Returns the exact pool of examples to use in 今日轻练 (选词填空 / 意群拼句).
  * Rule: Once a card has any user-saved 「我的例句」, ONLY those user examples are used for
@@ -46,9 +73,10 @@ export function getOrderedCardExamples(card?: ExpressionCard | null): ExampleSen
 export function getPracticeExamples(card?: ExpressionCard | null): {
   examples: ExampleSentence[];
   usingUserExamples: boolean;
+  hasRealExamples: boolean;
 } {
   if (!card) {
-    return { examples: [], usingUserExamples: false };
+    return { examples: [], usingUserExamples: false, hasRealExamples: false };
   }
 
   const userExamples = getUserExamples(card);
@@ -56,6 +84,7 @@ export function getPracticeExamples(card?: ExpressionCard | null): {
     return {
       examples: userExamples,
       usingUserExamples: true,
+      hasRealExamples: true,
     };
   }
 
@@ -64,22 +93,26 @@ export function getPracticeExamples(card?: ExpressionCard | null): {
     return {
       examples: systemExamples.slice(0, 2),
       usingUserExamples: false,
+      hasRealExamples: true,
     };
   }
+
+  const realMeaning = !isPlaceholderMeaning(card.chineseMeaning)
+    ? card.chineseMeaning.trim()
+    : '';
 
   return {
     examples: [
       {
-        scene: `[${card.register || '日常生活'} / 典型沟通]`,
-        scenarioDescription: card.nuance || '在真实母语者日常交流中自然运用此表达',
-        zh: card.chineseMeaning
-          ? `在生活中想表达 “${card.chineseMeaning}” 的真实情境。`
-          : '在日常生活中运用此表达。',
-        en: `Native speakers often say "${card.expression}" in daily conversations.`,
+        scene: `[${card.register || '日常生活'} / 待补全语境]`,
+        scenarioDescription: '',
+        zh: realMeaning ? `在生活中想表达“${realMeaning}”的真实情境。` : '',
+        en: `${card.expression}`,
         source: 'system',
       },
     ],
     usingUserExamples: false,
+    hasRealExamples: false,
   };
 }
 
@@ -183,88 +216,6 @@ export function removeUserExampleFromCard(
   };
 }
 
-const GENERIC_PROMPT_SCENARIOS = new Set([
-  '自由造句',
-  '自由造句实战',
-  '自主实战造句',
-  '日常真实造句',
-]);
-
-/**
- * Picks the cleanest idiomatic English sentence from a historical UserSentenceRecord
- * (preferring AI native polish so fragments or mixed Chinese-English drafts still display cleanly).
- */
-export function getBestEnglishFromUserSentence(record?: UserSentenceRecord | null): string {
-  if (!record) return '';
-  const native = (record.nativeAlternative || '').trim();
-  if (native && !containsChineseCharacters(native)) {
-    return native;
-  }
-  const raw = (record.sentence || '').trim();
-  if (raw && !containsChineseCharacters(raw)) {
-    return raw;
-  }
-  return native || raw;
-}
-
-/**
- * Returns historical card.userSentences (newest-first) that are not yet saved in card.examples
- * as 「我的例句」, deduplicated by normalized English text.
- */
-export function getUnsavedHistoricalSentences(
-  card?: ExpressionCard | null
-): UserSentenceRecord[] {
-  if (!card || !Array.isArray(card.userSentences) || card.userSentences.length === 0) {
-    return [];
-  }
-
-  const savedKeys = new Set(
-    getUserExamples(card).map((eg) => normalizeSentenceKey(eg.en))
-  );
-  const seenKeys = new Set<string>();
-  const result: UserSentenceRecord[] = [];
-
-  for (const rec of card.userSentences) {
-    const bestEn = getBestEnglishFromUserSentence(rec);
-    const bestKey = normalizeSentenceKey(bestEn);
-    const rawKey = normalizeSentenceKey(rec.sentence || '');
-    if (!bestKey) continue;
-    if (savedKeys.has(bestKey) || (rawKey && savedKeys.has(rawKey))) continue;
-    if (seenKeys.has(bestKey)) continue;
-    seenKeys.add(bestKey);
-    result.push(rec);
-  }
-
-  return result;
-}
-
-/**
- * Promotes a historical UserSentenceRecord into a formal 「我的例句」 (source: 'user')
- * so it powers future Cloze/Chunk review and supports pinning.
- */
-export function promoteHistoricalSentenceToUserExample(
-  card: ExpressionCard,
-  record: UserSentenceRecord
-): ExpressionCard {
-  const bestEn = getBestEnglishFromUserSentence(record);
-  if (!bestEn) return card;
-
-  const rawScenario = (record.promptScenario || '').trim();
-  const zhHint =
-    rawScenario && !GENERIC_PROMPT_SCENARIOS.has(rawScenario)
-      ? rawScenario
-      : card.chineseMeaning
-      ? `历史造句 · 表达“${card.chineseMeaning}”`
-      : '我的历史造句';
-
-  return addUserExampleToCard(card, {
-    en: bestEn,
-    zh: zhHint,
-    scene: '我的例句',
-    createdAt: (record.createdAt || '').slice(0, 10) || new Date().toISOString().slice(0, 10),
-  });
-}
-
 /**
  * Finds the matching UserSentenceRecord (AI score, original sentence, feedback)
  * for a saved 「我的例句」 so users can expand the original AI critique inline.
@@ -349,7 +300,7 @@ export function normalizeInspirationTopic(raw: any): InspirationTopic | null {
  * for Free-Writing inspiration when AI scenario generation is unavailable.
  */
 export function getFallbackInspirationTopics(card: ExpressionCard): InspirationTopic[] {
-  const meaning = card.chineseMeaning || card.expression;
+  const meaning = hasRealChineseMeaning(card) ? card.chineseMeaning : card.expression;
   const isWork = card.register === '职场';
   if (isWork) {
     return [

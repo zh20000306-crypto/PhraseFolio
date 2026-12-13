@@ -30,6 +30,7 @@ import {
   stopSpeaking,
   unlockAudioForSpeech,
 } from '../utils/audio';
+import { isPlaceholderMeaning } from '../utils/userExamples';
 
 interface InteractivePracticeStageProps {
   mode: 'cloze' | 'chunks';
@@ -1034,7 +1035,10 @@ export const InteractivePracticeStage: React.FC<InteractivePracticeStageProps> =
                   )}
                 </div>
                 <p className="text-xs text-emerald-800/80 dark:text-emerald-300/80 mt-0.5">
-                  核心表达：<span className="font-serif font-bold">{card.expression}</span>（{card.chineseMeaning}）
+                  核心表达：<span className="font-serif font-bold">{card.expression}</span>
+                  {!isPlaceholderMeaning(card.chineseMeaning) && (
+                    <>（{card.chineseMeaning}）</>
+                  )}
                 </p>
               </div>
             </div>

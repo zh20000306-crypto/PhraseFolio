@@ -60,11 +60,11 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-40 bg-[#FFFEFA]/95 dark:bg-stone-900/95 backdrop-blur-md border-b border-[#EAE2D6] dark:border-stone-800 transition-colors">
-      <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-6">
+      <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6">
         {/* Brand */}
         <div
           onClick={handleBrandClick}
-          className="flex items-center space-x-2.5 sm:space-x-3 cursor-pointer group select-none shrink-0"
+          className="flex items-center space-x-2 sm:space-x-3 cursor-pointer group select-none min-w-0 shrink-0"
         >
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-amber-700 via-amber-600 to-orange-500 flex items-center justify-center text-white shadow-sm shadow-amber-700/20 group-hover:scale-105 transition-transform shrink-0">
             <BookOpen className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
@@ -81,12 +81,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        {/* Center Navigation Tabs */}
-        <nav className="flex items-center p-1 rounded-xl bg-[#F3ECE1] dark:bg-stone-800/80 border border-[#E6DDD0] dark:border-stone-700/60 space-x-0.5 shrink-0">
+        {/* Center Navigation Tabs (Desktop & Tablet) */}
+        <nav className="hidden sm:flex items-center p-1 rounded-xl bg-[#F3ECE1] dark:bg-stone-800/80 border border-[#E6DDD0] dark:border-stone-700/60 space-x-0.5 shrink-0">
           <button
             type="button"
             onClick={() => setCurrentTab('review')}
-            className={`relative px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center space-x-1 sm:space-x-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`relative px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center space-x-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
               currentTab === 'review'
                 ? 'bg-[#FFFEFA] dark:bg-stone-900 text-amber-900 dark:text-amber-300 shadow-xs font-semibold'
                 : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
@@ -104,7 +104,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => setCurrentTab('library')}
-            className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center space-x-1 sm:space-x-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center space-x-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
               currentTab === 'library'
                 ? 'bg-[#FFFEFA] dark:bg-stone-900 text-amber-900 dark:text-amber-300 shadow-xs font-semibold'
                 : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
@@ -112,7 +112,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <Library className="w-3.5 h-3.5 shrink-0" />
             <span>词库</span>
-            <span className="hidden sm:inline text-[11px] opacity-75 font-mono tabular-nums">
+            <span className="text-[11px] opacity-75 font-mono tabular-nums">
               ({cards.length})
             </span>
           </button>
@@ -120,7 +120,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => setCurrentTab('add')}
-            className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center space-x-1 sm:space-x-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center space-x-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
               currentTab === 'add'
                 ? 'bg-[#FFFEFA] dark:bg-stone-900 text-amber-900 dark:text-amber-300 shadow-xs font-semibold'
                 : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
@@ -150,6 +150,58 @@ export const Navbar: React.FC<NavbarProps> = ({
             onLogout={onLogout}
           />
         </div>
+      </div>
+
+      {/* Mobile Full-Width Navigation Row (<640px) */}
+      <div className="sm:hidden px-3 pb-2.5">
+        <nav className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F3ECE1] dark:bg-stone-800/80 border border-[#E6DDD0] dark:border-stone-700/60">
+          <button
+            type="button"
+            onClick={() => setCurrentTab('review')}
+            className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-all flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap ${
+              currentTab === 'review'
+                ? 'bg-[#FFFEFA] dark:bg-stone-900 text-amber-900 dark:text-amber-300 shadow-xs font-semibold'
+                : 'text-stone-600 dark:text-stone-300'
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
+            <span>复习</span>
+            {dueCards.length > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold font-mono tabular-nums bg-amber-600 text-white dark:bg-amber-500 dark:text-stone-950">
+                {dueCards.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCurrentTab('library')}
+            className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-all flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap ${
+              currentTab === 'library'
+                ? 'bg-[#FFFEFA] dark:bg-stone-900 text-amber-900 dark:text-amber-300 shadow-xs font-semibold'
+                : 'text-stone-600 dark:text-stone-300'
+            }`}
+          >
+            <Library className="w-3.5 h-3.5 shrink-0" />
+            <span>词库</span>
+            <span className="text-[10px] opacity-75 font-mono tabular-nums">
+              ({cards.length})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCurrentTab('add')}
+            className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-all flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap ${
+              currentTab === 'add'
+                ? 'bg-[#FFFEFA] dark:bg-stone-900 text-amber-900 dark:text-amber-300 shadow-xs font-semibold'
+                : 'text-stone-600 dark:text-stone-300'
+            }`}
+          >
+            <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>录入</span>
+          </button>
+        </nav>
       </div>
     </header>
   );
