@@ -25,7 +25,10 @@ import {
   ChevronDown,
   ChevronUp,
   Headphones,
+  Loader2,
+  Square,
 } from 'lucide-react';
+import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import {
   CollectSentenceContext,
   CollectedVocabItem,
@@ -248,8 +251,6 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
 
   const [userInput, setUserInput] = useState('');
   const [showClue, setShowClue] = useState(true);
-  const [isListening, setIsListening] = useState(false);
-  const [speechError, setSpeechError] = useState<string | null>(null);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [evaluation, setEvaluation] = useState<SentenceEvaluationResult | null>(null);
   const [evalError, setEvalError] = useState<string | null>(null);
@@ -312,7 +313,25 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
   };
 
   const attemptRecordIdRef = useRef<string | null>(null);
-  const recognitionRef = useRef<any>(null);
+
+  const {
+    isListening,
+    isTranscribing,
+    recordingSeconds,
+    speechError,
+    toggleVoiceRecording,
+    cancelVoiceRecording,
+  } = useVoiceRecorder({
+    targetExpression: liteCard?.expression,
+    onTranscript: (text) => {
+      setUserInput((prev) => {
+        const trimmed = prev.trim();
+        if (!trimmed) return text;
+        const needsSpace = /[A-Za-z0-9.,!?;:]$/.test(trimmed) && /^[A-Za-z0-9]/.test(text);
+        return needsSpace ? `${trimmed} ${text}` : `${trimmed}${text}`;
+      });
+    },
+  });
 
   // Silent closed-beta telemetry refs (deduplicated per review session)
   const liteSessionIdRef = useRef<string>(createTelemetrySessionId('lite'));
@@ -400,8 +419,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
 
   useEffect(() => {
     setUserInput('');
-    setIsListening(false);
-    setSpeechError(null);
+    cancelVoiceRecording();
     setIsEvaluating(false);
     setEvaluation(null);
     setEvalError(null);
@@ -507,84 +525,6 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
       });
     }
   }, [activeMode, isBatchFinished, liteCard?.id, liteQueueIds.length]);
-
-  // Initialize Speech Recognition
-  useEffect(() => {
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-
-    if (SpeechRecognition) {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = false;
-      recognition.interimResults = true;
-      recognition.lang = 'en-US';
-
-      recognition.onstart = () => {
-        setIsListening(true);
-        setSpeechError(null);
-      };
-
-      recognition.onresult = (event: any) => {
-        let transcript = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript;
-        }
-        if (transcript) {
-          setUserInput(transcript);
-        }
-      };
-
-      recognition.onerror = (event: any) => {
-        setIsListening(false);
-        if (event.error === 'not-allowed') {
-          setSpeechError('麦克风权限未开启，请允许麦克风权限或直接打字。');
-        } else if (event.error === 'no-speech') {
-          setSpeechError('未检测到语音，可重新点击大声说出。');
-        } else {
-          setSpeechError('语音识别异常，可直接键盘输入。');
-        }
-      };
-
-      recognition.onend = () => {
-        setIsListening(false);
-      };
-
-      recognitionRef.current = recognition;
-    }
-
-    return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch {
-          // ignore
-        }
-      }
-    };
-  }, []);
-
-  const toggleVoiceRecording = () => {
-    if (!recognitionRef.current) {
-      setSpeechError('当前浏览器暂不支持语音听写，可直接在文本框输入。');
-      return;
-    }
-
-    if (isListening) {
-      try {
-        recognitionRef.current.stop();
-      } catch {
-        // ignore
-      }
-      setIsListening(false);
-    } else {
-      setSpeechError(null);
-      try {
-        recognitionRef.current.start();
-      } catch {
-        setSpeechError('启动录音失败，请重试或直接输入。');
-      }
-    }
-  };
 
   const currentInspiration: InspirationTopic | null =
     inspirationTopics.length > 0
@@ -1081,9 +1021,15 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
       meta: { grade, practiceMode, evaluated: Boolean(evaluation) },
     });
 
-    // If hesitant on first pass in this batch, re-queue once at the end for real consolidation
+    // Re-queue once at the end of the batch only when another card remains ahead;
+    // otherwise (e.g. last card or 1-card library), mark as 'again' and finish directly.
     let nextQueueLen = liteQueueIds.length;
-    if (grade === 'again' && !liteRequeuedIdsRef.current.has(liteCard.id)) {
+    const hasRemainingCardsAhead = liteIndex < liteQueueIds.length - 1;
+    if (
+      grade === 'again' &&
+      hasRemainingCardsAhead &&
+      !liteRequeuedIdsRef.current.has(liteCard.id)
+    ) {
       liteRequeuedIdsRef.current.add(liteCard.id);
       setRequeuedNoticeIds((prev) => (prev.includes(liteCard.id) ? prev : [...prev, liteCard.id]));
       setLiteQueueIds((prev) => [...prev, liteCard.id]);
@@ -1139,7 +1085,9 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     const pool = sliceByFlashLimit(due.length > 0 ? due : cards, reviewGoals.flashDailyLimit);
     return pool.map((c) => c.id);
   });
+  const MAX_ZH_RECALL_ATTEMPTS = 3;
   const [flashMasteredIds, setFlashMasteredIds] = useState<string[]>([]);
+  const [flashDeferredIds, setFlashDeferredIds] = useState<string[]>([]);
   const [flashQueue, setFlashQueue] = useState<FlashQueueItem[]>(() => {
     const due = getDueCards(cards);
     const pool = sliceByFlashLimit(due.length > 0 ? due : cards, reviewGoals.flashDailyLimit);
@@ -1325,8 +1273,8 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
       setFlashMasteredIds((prev) =>
         prev.includes(currentFlashCard.id) ? prev : [...prev, currentFlashCard.id]
       );
-    } else {
-      // Still forgotten or fuzzy -> append to end of queue until user recalls it ('good')
+    } else if (currentFlashItem.attempt < MAX_ZH_RECALL_ATTEMPTS) {
+      // Still forgotten or fuzzy -> append to end of queue up to MAX_ZH_RECALL_ATTEMPTS
       setFlashQueue((prev) => [
         ...prev,
         {
@@ -1337,6 +1285,13 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
         },
       ]);
       nextQueueLen += 1;
+    } else {
+      // Reached 3-attempt consolidation cap: defer to next-day priority review instead of looping forever
+      const deferredCard = updateCardWithReview(currentFlashCard, 'again');
+      onUpdateCard(deferredCard);
+      setFlashDeferredIds((prev) =>
+        prev.includes(currentFlashCard.id) ? prev : [...prev, currentFlashCard.id]
+      );
     }
 
     const nextIdx = flashIndex + 1;
@@ -1384,6 +1339,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     flashExposedCardsRef.current.clear();
     setFlashSessionCardIds(pool.map((c) => c.id));
     setFlashMasteredIds([]);
+    setFlashDeferredIds([]);
     setFlashQueue(
       pool.map((c) => ({
         cardId: c.id,
@@ -1417,6 +1373,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
       flashExposedCardsRef.current.clear();
       setFlashSessionCardIds(pool.map((c) => c.id));
       setFlashMasteredIds([]);
+      setFlashDeferredIds([]);
       setFlashQueue(
         pool.map((c) => ({
           cardId: c.id,
@@ -1501,10 +1458,16 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
 
             <div className="space-y-2">
               <h2 className="text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-100 font-serif">
-                {flashMasteredCount > 0 ? '🎉 本轮速记全部掌握！' : '当前词卡均在记忆保护期内'}
+                {flashDeferredIds.length > 0
+                  ? '本轮速记已完成'
+                  : flashMasteredCount > 0
+                  ? '🎉 本轮速记全部掌握！'
+                  : '当前词卡均在记忆保护期内'}
               </h2>
               <p className="text-sm text-stone-600 dark:text-stone-400 max-w-md mx-auto leading-relaxed">
-                {flashMasteredCount > 0
+                {flashDeferredIds.length > 0
+                  ? `本轮已掌握 ${flashMasteredCount} / ${flashTotalCount} 个表达；另有 ${flashDeferredIds.length} 个难点词已达 ${MAX_ZH_RECALL_ATTEMPTS} 次巩固上限，已标记为明日重点优先复习。`
+                  : flashMasteredCount > 0
                   ? `本轮已全部掌握 ${flashMasteredCount} / ${flashTotalCount} 个地道生活表达，忘记与模糊项均已完成两阶段巩固。`
                   : '当前暂无到期翻卡任务，你可以自由重新通刷全库，或切换至「今日轻练」进行情境造句。'}
               </p>
@@ -1562,7 +1525,10 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     }
 
     const isConsolidationPhase = currentFlashItem.kind !== 'recall';
-    const remainingToMasterCount = Math.max(0, flashTotalCount - flashMasteredCount);
+    const remainingToMasterCount = Math.max(
+      0,
+      flashTotalCount - flashMasteredCount - flashDeferredIds.length
+    );
     const pendingConsolidationCardCount = new Set(
       flashQueue
         .slice(flashIndex)
@@ -1570,7 +1536,9 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
         .map((item) => item.cardId)
     ).size;
     const masteryPercent =
-      flashTotalCount > 0 ? Math.min(100, (flashMasteredCount / flashTotalCount) * 100) : 0;
+      flashTotalCount > 0
+        ? Math.min(100, ((flashMasteredCount + flashDeferredIds.length) / flashTotalCount) * 100)
+        : 0;
 
     return (
       <div className="max-w-4xl mx-auto space-y-5">
@@ -2494,16 +2462,26 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
               <button
                 type="button"
                 onClick={toggleVoiceRecording}
-                className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                disabled={isTranscribing}
+                className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-75 disabled:cursor-wait ${
                   isListening
-                    ? 'bg-rose-500 text-white animate-pulse shadow-sm'
+                    ? 'bg-rose-500 text-white shadow-sm'
+                    : isTranscribing
+                    ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200 border border-amber-300/70 dark:border-amber-800/70'
                     : 'bg-[#F6EBDA] hover:bg-[#EFE0C9] dark:bg-amber-950/60 dark:hover:bg-amber-900 text-[#8A4B0F] dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60'
                 }`}
               >
                 {isListening ? (
                   <>
-                    <Mic className="w-3.5 h-3.5" />
-                    <span>倾听中... 点击完成</span>
+                    <Square className="w-3 h-3 fill-current" />
+                    <span className="font-mono tabular-nums">
+                      录音中 0:{String(recordingSeconds).padStart(2, '0')} · 点击结束
+                    </span>
+                  </>
+                ) : isTranscribing ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-700 dark:text-amber-300" />
+                    <span>正在转写语音...</span>
                   </>
                 ) : (
                   <>

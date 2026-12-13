@@ -2529,6 +2529,158 @@ For EACH expression (keep exact input order, and set "inputExpression" to the ex
   }
 });
 
+const TRANSCRIBE_ALLOWED_MIME_TYPES = new Set([
+  "audio/webm",
+  "audio/mp4",
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/wav",
+  "audio/ogg",
+  "audio/aac",
+  "audio/m4a",
+  "audio/x-m4a",
+]);
+
+const TRANSCRIBE_CANDIDATE_MODELS = [
+  "gemini-3.5-transcribe",
+  "gemini-3.5-flash-lite",
+  "gemini-4-hydrogen",
+];
+
+const transcribeRateLimitMap = new Map<string, { count: number; resetAt: number }>();
+
+function checkTranscribeRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const entry = transcribeRateLimitMap.get(ip);
+  if (!entry || now > entry.resetAt) {
+    transcribeRateLimitMap.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (entry.count >= 20) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
+app.post("/api/transcribe-audio", async (req: Request, res: Response) => {
+  const startTime = Date.now();
+  const visitorId = getVisitorId(req);
+  const clientIp = getClientIp(req);
+
+  if (!checkTranscribeRateLimit(clientIp)) {
+    return res.status(429).json({ error: "语音转写请求过于频繁，请稍候 1 分钟再试。" });
+  }
+
+  try {
+    const rawBase64 = typeof req.body?.audioBase64 === "string" ? req.body.audioBase64.trim() : "";
+    const rawMime = typeof req.body?.mimeType === "string" ? req.body.mimeType.trim() : "audio/webm";
+    const targetExpression =
+      typeof req.body?.targetExpression === "string"
+        ? req.body.targetExpression.trim().slice(0, 120)
+        : "";
+
+    if (!rawBase64 || rawBase64.length < 100) {
+      return res.status(400).json({ error: "录音内容为空，请重新录音后再试。" });
+    }
+    if (rawBase64.length > 5_000_000) {
+      return res.status(413).json({ error: "单次录音过长，请控制在 30 秒以内。" });
+    }
+
+    const normalizedBaseMime = rawMime.split(";")[0].trim().toLowerCase();
+    if (!TRANSCRIBE_ALLOWED_MIME_TYPES.has(normalizedBaseMime)) {
+      return res.status(400).json({ error: "不支持的音频格式，请直接键盘输入。" });
+    }
+    const geminiMimeType =
+      normalizedBaseMime === "audio/x-m4a" || normalizedBaseMime === "audio/m4a"
+        ? "audio/mp4"
+        : normalizedBaseMime;
+
+    if (!apiKey) {
+      return res.status(503).json({ error: "语音转写服务暂未配置，请先直接键盘输入。" });
+    }
+
+    const expressionHint = targetExpression
+      ? ` The learner is practicing the English expression "${targetExpression}".`
+      : "";
+    const prompt = `Transcribe this short spoken audio from an English learner practicing a sentence.${expressionHint} Output the exact spoken words in natural English with proper capitalization and punctuation. If the speaker mixes in any Chinese words, keep those Chinese words verbatim. Return ONLY the transcribed text with no quotes, labels, or explanations. If the audio is silent or contains no recognizable speech, return an empty string.`;
+
+    let lastError: any = null;
+    let usedModel = TRANSCRIBE_CANDIDATE_MODELS[0];
+    let response: any = null;
+
+    for (const model of TRANSCRIBE_CANDIDATE_MODELS) {
+      usedModel = model;
+      try {
+        response = await withTimeout(
+          ai.models.generateContent({
+            model,
+            contents: {
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: geminiMimeType,
+                    data: rawBase64,
+                  },
+                },
+                { text: prompt },
+              ],
+            },
+          }),
+          15_000,
+          `Transcription timeout on ${model}`
+        );
+        break;
+      } catch (err: any) {
+        lastError = err;
+        console.warn(`Audio transcription model ${model} failed:`, err?.message || err);
+      }
+    }
+
+    if (!response) {
+      throw lastError || new Error("All transcription models failed");
+    }
+
+    const rawText = (response.text || "").trim();
+    const cleanedText = rawText
+      .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "")
+      .replace(/^```[\w-]*\s*|\s*```$/g, "")
+      .trim();
+
+    const usage = response.usageMetadata;
+    recordAiRequestLog({
+      endpoint: "transcribe-audio",
+      modelUsed: usedModel,
+      cacheHit: false,
+      status: "success",
+      httpStatus: 200,
+      latencyMs: Date.now() - startTime,
+      promptTokens: Number(usage?.promptTokenCount || 0),
+      outputTokens: Number(usage?.candidatesTokenCount || 0),
+      totalTokens: Number(usage?.totalTokenCount || 0),
+      visitorId,
+    });
+
+    return res.json({ text: cleanedText });
+  } catch (error: any) {
+    console.error("Error transcribing audio:", error);
+    const friendlyError = parseErrorMessage(error);
+    recordAiRequestLog({
+      endpoint: "transcribe-audio",
+      modelUsed: TRANSCRIBE_CANDIDATE_MODELS[0],
+      cacheHit: false,
+      status: "error",
+      httpStatus: 503,
+      latencyMs: Date.now() - startTime,
+      errorMessage: error?.message || friendlyError,
+      visitorId,
+    });
+    return res.status(503).json({
+      error: "语音转写服务暂时繁忙，请稍后重试或直接键盘输入。",
+    });
+  }
+});
+
 // Ensure unmatched /api/* routes and Express errors on /api/* always return JSON (never SPA HTML)
 app.use("/api", (_req: Request, res: Response) => {
   return res.status(404).json({ error: "API route not found" });
