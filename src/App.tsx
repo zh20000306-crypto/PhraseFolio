@@ -8,7 +8,7 @@ import {
   UserSentenceRecord,
 } from './types/card';
 import { QuotaStatus, UserAccount } from './types/user';
-import { createInitialCards, INITIAL_CARDS, isStarterCard } from './data/starterCards';
+import { createInitialCards, INITIAL_CARDS, isStarterCard } from './presets/starterCards';
 import { Navbar } from './components/Navbar';
 import { ReviewSession } from './components/ReviewSession';
 import { CardsLibrary } from './components/CardsLibrary';
@@ -910,8 +910,8 @@ export default function App() {
       <footer className="border-t border-[#EAE2D6] dark:border-stone-800/80 py-6 px-4 bg-[#FFFEFA]/80 dark:bg-stone-900/70 text-center text-xs text-stone-500 dark:text-stone-400">
         <div className="max-w-6xl mx-auto flex items-center justify-center">
           <div className="flex items-center space-x-2">
-            <span className="font-serif font-bold text-stone-800 dark:text-stone-200">
-              NativeFlow
+            <span className="font-serif font-bold text-stone-800 dark:text-stone-200 tracking-tight">
+              Parlance
             </span>
             <span>· 把表达用出去 · 地道生活语境与艾宾浩斯智能复习</span>
             {currentUser && (

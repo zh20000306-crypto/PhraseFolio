@@ -1,6 +1,6 @@
 import { ExpressionCard, UserSentenceRecord } from '../types/card';
 import { QuotaStatus, UserAccount } from '../types/user';
-import { createInitialCards, INITIAL_CARDS, STARTER_CARD_IDS } from '../data/starterCards';
+import { createInitialCards, INITIAL_CARDS, STARTER_CARD_IDS } from '../presets/starterCards';
 import { apiRequest, setApiAuthToken } from './api';
 
 const GUEST_DRAFT_KEY = 'nativeflow_guest_draft_v1';

@@ -1,6 +1,5 @@
 import React, { useRef } from 'react';
 import {
-  BookOpen,
   Flame,
   Calendar,
   PlusCircle,
@@ -11,6 +10,7 @@ import { QuotaStatus, UserAccount } from '../types/user';
 import { getDueCards } from '../utils/srs';
 import { ReviewGoals } from '../utils/reviewSettings';
 import { UserProfileMenu } from './UserProfileMenu';
+import { BrandLogo } from './BrandLogo';
 
 interface NavbarProps {
   currentTab: 'review' | 'library' | 'add';
@@ -64,18 +64,16 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Brand */}
         <div
           onClick={handleBrandClick}
-          className="flex items-center space-x-2 sm:space-x-3 cursor-pointer group select-none min-w-0 shrink-0"
+          className="flex items-center space-x-2.5 sm:space-x-3 cursor-pointer group select-none min-w-0 shrink-0"
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-amber-700 via-amber-600 to-orange-500 flex items-center justify-center text-white shadow-sm shadow-amber-700/20 group-hover:scale-105 transition-transform shrink-0">
-            <BookOpen className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-          </div>
+          <BrandLogo className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl shadow-sm shadow-stone-900/15 dark:ring-1 dark:ring-stone-700/80 group-hover:scale-105 transition-transform shrink-0" />
           <div className="min-w-0">
-            <div className="flex items-center space-x-2">
-              <span className="font-bold text-base sm:text-lg text-stone-900 dark:text-stone-100 tracking-tight font-serif whitespace-nowrap">
-                NativeFlow
+            <div className="flex items-baseline space-x-1.5">
+              <span className="font-serif font-bold text-[19px] sm:text-[21px] text-stone-900 dark:text-stone-100 tracking-[-0.01em] whitespace-nowrap leading-none">
+                Parlance
               </span>
             </div>
-            <p className="text-[11px] text-stone-500 dark:text-stone-400 hidden lg:block tracking-wide whitespace-nowrap">
+            <p className="text-[11px] text-stone-500 dark:text-stone-400 hidden lg:block tracking-wide whitespace-nowrap mt-0.5">
               把表达用出去 · 生活语境 · 智能复习
             </p>
           </div>

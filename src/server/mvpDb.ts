@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { getDb } from "./telemetryDb.ts";
+import type { DbClient } from "./dbClient.ts";
 
 export const GUEST_TRIAL_LIMIT = 3;
 export const USER_DAILY_AI_LIMIT = 10;
@@ -25,139 +26,147 @@ export interface QuotaStatus {
   resetLabel: string;
 }
 
-let mvpTablesInitialized = false;
+let mvpTablesInitPromise: Promise<DbClient> | null = null;
 
-export function ensureMvpTables() {
-  const db = getDb();
-  if (mvpTablesInitialized) return db;
+export async function ensureMvpTables(): Promise<DbClient> {
+  if (mvpTablesInitPromise) return mvpTablesInitPromise;
 
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      email TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      name TEXT NOT NULL,
-      avatar TEXT NOT NULL DEFAULT '🦊',
-      daily_goal INTEGER NOT NULL DEFAULT 5,
-      streak INTEGER NOT NULL DEFAULT 0,
-      last_active_date TEXT,
-      invite_code_used TEXT,
-      created_at TEXT NOT NULL
+  mvpTablesInitPromise = (async () => {
+    const db = await getDb();
+
+    await db.executeMultiple(`
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        name TEXT NOT NULL,
+        avatar TEXT NOT NULL DEFAULT '🦊',
+        daily_goal INTEGER NOT NULL DEFAULT 5,
+        streak INTEGER NOT NULL DEFAULT 0,
+        last_active_date TEXT,
+        invite_code_used TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS user_sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_user_sessions_expires_at
+        ON user_sessions(expires_at);
+
+      CREATE TABLE IF NOT EXISTS invite_codes (
+        code TEXT PRIMARY KEY,
+        note TEXT NOT NULL DEFAULT '',
+        max_uses INTEGER NOT NULL DEFAULT 50,
+        used_count INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS global_expressions (
+        normalized_key TEXT PRIMARY KEY,
+        prompt_version TEXT NOT NULL,
+        expression TEXT NOT NULL,
+        register TEXT NOT NULL DEFAULT '日常生活',
+        payload_json TEXT NOT NULL,
+        hit_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS user_cards (
+        id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        expression TEXT NOT NULL,
+        card_json TEXT NOT NULL,
+        starred INTEGER NOT NULL DEFAULT 0,
+        repetition INTEGER NOT NULL DEFAULT 0,
+        interval_days INTEGER NOT NULL DEFAULT 1,
+        ease_factor REAL NOT NULL DEFAULT 2.5,
+        next_review_date TEXT NOT NULL,
+        last_reviewed_at TEXT,
+        review_history_json TEXT NOT NULL DEFAULT '[]',
+        mastery_stage TEXT NOT NULL DEFAULT 'new',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_user_cards_user_id ON user_cards(user_id);
+
+      CREATE TABLE IF NOT EXISTS sentence_attempts (
+        id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        card_id TEXT NOT NULL,
+        mode TEXT NOT NULL DEFAULT 'single_review',
+        prompt_scenario TEXT NOT NULL DEFAULT '',
+        user_sentence TEXT NOT NULL,
+        score INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'natural',
+        is_grammatically_correct INTEGER NOT NULL DEFAULT 1,
+        is_collocation_natural INTEGER NOT NULL DEFAULT 1,
+        is_sentence_complete INTEGER NOT NULL DEFAULT 1,
+        missing_parts_json TEXT NOT NULL DEFAULT '[]',
+        feedback TEXT NOT NULL DEFAULT '',
+        native_alternative TEXT NOT NULL DEFAULT '',
+        alternative_analysis TEXT NOT NULL DEFAULT '',
+        praise_points_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_sentence_attempts_user_card
+        ON sentence_attempts(user_id, card_id);
+
+      CREATE TABLE IF NOT EXISTS ai_quota_usage (
+        subject_key TEXT NOT NULL,
+        usage_date TEXT NOT NULL,
+        used_count INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (subject_key, usage_date)
+      );
+
+      CREATE TABLE IF NOT EXISTS word_lookup_cache (
+        cache_key TEXT PRIMARY KEY,
+        word_key TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        hit_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_word_lookup_word_key
+        ON word_lookup_cache(word_key);
+    `);
+
+    // Seed one default closed-beta invite code ONLY if invite_codes table is empty
+    const countRow = await db.queryGet<{ cnt?: number }>(
+      "SELECT COUNT(*) as cnt FROM invite_codes"
     );
+    if (Number(countRow?.cnt || 0) === 0) {
+      await db.execute(
+        `INSERT OR IGNORE INTO invite_codes (code, note, max_uses, used_count, is_active, created_at)
+         VALUES (?, ?, ?, 0, 1, ?)`,
+        [
+          DEFAULT_SEED_INVITE_CODE,
+          "首批内测默认邀请码（可在后台停用或新建）",
+          50,
+          new Date().toISOString(),
+        ]
+      );
+    }
 
-    CREATE TABLE IF NOT EXISTS user_sessions (
-      token_hash TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      expires_at TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
+    return db;
+  })().catch((err) => {
+    mvpTablesInitPromise = null;
+    throw err;
+  });
 
-    CREATE INDEX IF NOT EXISTS idx_user_sessions_expires_at
-      ON user_sessions(expires_at);
-
-    CREATE TABLE IF NOT EXISTS invite_codes (
-      code TEXT PRIMARY KEY,
-      note TEXT NOT NULL DEFAULT '',
-      max_uses INTEGER NOT NULL DEFAULT 50,
-      used_count INTEGER NOT NULL DEFAULT 0,
-      is_active INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS global_expressions (
-      normalized_key TEXT PRIMARY KEY,
-      prompt_version TEXT NOT NULL,
-      expression TEXT NOT NULL,
-      register TEXT NOT NULL DEFAULT '日常生活',
-      payload_json TEXT NOT NULL,
-      hit_count INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS user_cards (
-      id TEXT NOT NULL,
-      user_id TEXT NOT NULL,
-      expression TEXT NOT NULL,
-      card_json TEXT NOT NULL,
-      starred INTEGER NOT NULL DEFAULT 0,
-      repetition INTEGER NOT NULL DEFAULT 0,
-      interval_days INTEGER NOT NULL DEFAULT 1,
-      ease_factor REAL NOT NULL DEFAULT 2.5,
-      next_review_date TEXT NOT NULL,
-      last_reviewed_at TEXT,
-      review_history_json TEXT NOT NULL DEFAULT '[]',
-      mastery_stage TEXT NOT NULL DEFAULT 'new',
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      PRIMARY KEY (user_id, id)
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_user_cards_user_id ON user_cards(user_id);
-
-    CREATE TABLE IF NOT EXISTS sentence_attempts (
-      id TEXT NOT NULL,
-      user_id TEXT NOT NULL,
-      card_id TEXT NOT NULL,
-      mode TEXT NOT NULL DEFAULT 'single_review',
-      prompt_scenario TEXT NOT NULL DEFAULT '',
-      user_sentence TEXT NOT NULL,
-      score INTEGER NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'natural',
-      is_grammatically_correct INTEGER NOT NULL DEFAULT 1,
-      is_collocation_natural INTEGER NOT NULL DEFAULT 1,
-      is_sentence_complete INTEGER NOT NULL DEFAULT 1,
-      missing_parts_json TEXT NOT NULL DEFAULT '[]',
-      feedback TEXT NOT NULL DEFAULT '',
-      native_alternative TEXT NOT NULL DEFAULT '',
-      alternative_analysis TEXT NOT NULL DEFAULT '',
-      praise_points_json TEXT NOT NULL DEFAULT '[]',
-      created_at TEXT NOT NULL,
-      PRIMARY KEY (user_id, id)
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_sentence_attempts_user_card
-      ON sentence_attempts(user_id, card_id);
-
-    CREATE TABLE IF NOT EXISTS ai_quota_usage (
-      subject_key TEXT NOT NULL,
-      usage_date TEXT NOT NULL,
-      used_count INTEGER NOT NULL DEFAULT 0,
-      updated_at TEXT NOT NULL,
-      PRIMARY KEY (subject_key, usage_date)
-    );
-
-    CREATE TABLE IF NOT EXISTS word_lookup_cache (
-      cache_key TEXT PRIMARY KEY,
-      word_key TEXT NOT NULL,
-      payload_json TEXT NOT NULL,
-      hit_count INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_word_lookup_word_key
-      ON word_lookup_cache(word_key);
-  `);
-
-  // Seed one default closed-beta invite code ONLY if invite_codes table is empty
-  const countRow = db
-    .prepare("SELECT COUNT(*) as cnt FROM invite_codes")
-    .get() as { cnt: number };
-  if (Number(countRow?.cnt || 0) === 0) {
-    db.prepare(
-      `INSERT OR IGNORE INTO invite_codes (code, note, max_uses, used_count, is_active, created_at)
-       VALUES (?, ?, ?, 0, 1, ?)`
-    ).run(
-      DEFAULT_SEED_INVITE_CODE,
-      "首批内测默认邀请码（可在后台停用或新建）",
-      50,
-      new Date().toISOString()
-    );
-  }
-
-  mvpTablesInitialized = true;
-  return db;
+  return mvpTablesInitPromise;
 }
 
 // ============================================================================
@@ -223,45 +232,55 @@ export function clearAuthFailures(ip: string): void {
   authAttemptsByIp.delete(ip);
 }
 
-export function createUserSession(userId: string): { token: string; expiresAt: string } {
-  const db = ensureMvpTables();
+export async function createUserSession(
+  userId: string
+): Promise<{ token: string; expiresAt: string }> {
+  const db = await ensureMvpTables();
   const nowIso = new Date().toISOString();
-  db.prepare("DELETE FROM user_sessions WHERE expires_at <= ?").run(nowIso);
+  await db.execute("DELETE FROM user_sessions WHERE expires_at <= ?", [nowIso]);
 
   const token = crypto.randomBytes(32).toString("hex");
   const tokenHash = hashSessionToken(token);
   const expiresAt = new Date(Date.now() + USER_SESSION_TTL_MS).toISOString();
 
-  db.prepare(
+  await db.execute(
     `INSERT INTO user_sessions (token_hash, user_id, expires_at, created_at)
-     VALUES (?, ?, ?, ?)`
-  ).run(tokenHash, userId, expiresAt, nowIso);
+     VALUES (?, ?, ?, ?)`,
+    [tokenHash, userId, expiresAt, nowIso]
+  );
 
   return { token, expiresAt };
 }
 
-export function verifyUserSessionToken(token: string | null | undefined): string | null {
+export async function verifyUserSessionToken(
+  token: string | null | undefined
+): Promise<string | null> {
   if (!token || typeof token !== "string") return null;
-  const db = ensureMvpTables();
+  const db = await ensureMvpTables();
   const tokenHash = hashSessionToken(token);
-  const row = db
-    .prepare("SELECT user_id, expires_at FROM user_sessions WHERE token_hash = ?")
-    .get(tokenHash) as { user_id?: string; expires_at?: string } | undefined;
+  const row = await db.queryGet<{ user_id?: string; expires_at?: string }>(
+    "SELECT user_id, expires_at FROM user_sessions WHERE token_hash = ?",
+    [tokenHash]
+  );
 
   if (!row?.user_id || !row?.expires_at) return null;
 
   if (row.expires_at <= new Date().toISOString()) {
-    db.prepare("DELETE FROM user_sessions WHERE token_hash = ?").run(tokenHash);
+    await db.execute("DELETE FROM user_sessions WHERE token_hash = ?", [tokenHash]);
     return null;
   }
 
   return String(row.user_id);
 }
 
-export function revokeUserSessionToken(token: string | null | undefined): void {
+export async function revokeUserSessionToken(
+  token: string | null | undefined
+): Promise<void> {
   if (!token || typeof token !== "string") return;
-  const db = ensureMvpTables();
-  db.prepare("DELETE FROM user_sessions WHERE token_hash = ?").run(hashSessionToken(token));
+  const db = await ensureMvpTables();
+  await db.execute("DELETE FROM user_sessions WHERE token_hash = ?", [
+    hashSessionToken(token),
+  ]);
 }
 
 export function isValidYmd(str: unknown): str is string {
@@ -321,35 +340,35 @@ function mapUserRow(row: any): ServerUserProfile {
   };
 }
 
-export function getUserById(userId: string): ServerUserProfile | null {
-  const db = ensureMvpTables();
-  const row = db
-    .prepare(
-      `SELECT id, email, name, avatar, daily_goal, streak, last_active_date, invite_code_used, created_at
-       FROM users WHERE id = ?`
-    )
-    .get(userId);
+export async function getUserById(userId: string): Promise<ServerUserProfile | null> {
+  const db = await ensureMvpTables();
+  const row = await db.queryGet(
+    `SELECT id, email, name, avatar, daily_goal, streak, last_active_date, invite_code_used, created_at
+     FROM users WHERE id = ?`,
+    [userId]
+  );
   return row ? mapUserRow(row) : null;
 }
 
-export function recordUserStudyCheckIn(
+export async function recordUserStudyCheckIn(
   userId: string,
   requestedDate?: string
-): {
+): Promise<{
   user: ServerUserProfile;
   streak: number;
   lastActiveDate: string;
   incremented: boolean;
-} | null {
-  const db = ensureMvpTables();
-  const current = getUserById(userId);
+} | null> {
+  const db = await ensureMvpTables();
+  const current = await getUserById(userId);
   if (!current) return null;
 
   const today = resolveTrustedStudyDate(requestedDate);
   const yesterday = shiftYmd(today, -1);
-  const prevDate = current.lastActiveDate && isValidYmd(current.lastActiveDate)
-    ? current.lastActiveDate
-    : null;
+  const prevDate =
+    current.lastActiveDate && isValidYmd(current.lastActiveDate)
+      ? current.lastActiveDate
+      : null;
 
   let nextStreak = current.streak;
   let nextDate = today;
@@ -364,7 +383,6 @@ export function recordUserStudyCheckIn(
     nextDate = today;
     incremented = true;
   } else if (prevDate && prevDate > today) {
-    // Already checked in on a newer timezone date; keep intact
     nextStreak = Math.max(1, current.streak);
     nextDate = prevDate;
     incremented = false;
@@ -375,14 +393,14 @@ export function recordUserStudyCheckIn(
   }
 
   if (nextStreak !== current.streak || nextDate !== current.lastActiveDate) {
-    db.prepare("UPDATE users SET streak = ?, last_active_date = ? WHERE id = ?").run(
+    await db.execute("UPDATE users SET streak = ?, last_active_date = ? WHERE id = ?", [
       nextStreak,
       nextDate,
-      userId
-    );
+      userId,
+    ]);
   }
 
-  const updated = getUserById(userId)!;
+  const updated = (await getUserById(userId))!;
   return {
     user: updated,
     streak: updated.streak,
@@ -391,14 +409,17 @@ export function recordUserStudyCheckIn(
   };
 }
 
-export function registerBetaUser(params: {
+export async function registerBetaUser(params: {
   email: string;
   name: string;
   password: string;
   avatar?: string;
   inviteCode: string;
-}): { ok: true; user: ServerUserProfile; token: string } | { ok: false; error: string; status: number } {
-  const db = ensureMvpTables();
+}): Promise<
+  | { ok: true; user: ServerUserProfile; token: string }
+  | { ok: false; error: string; status: number }
+> {
+  const db = await ensureMvpTables();
   const email = params.email.trim().toLowerCase();
   const name = params.name.trim().slice(0, 40);
   const password = params.password;
@@ -418,24 +439,25 @@ export function registerBetaUser(params: {
     return { ok: false, error: "请输入内测邀请码", status: 400 };
   }
 
-  const existing = db.prepare("SELECT id FROM users WHERE email = ?").get(email);
+  const existing = await db.queryGet("SELECT id FROM users WHERE email = ?", [email]);
   if (existing) {
     return { ok: false, error: "该邮箱已注册，请直接登录", status: 409 };
   }
 
-  const inviteRow = db
-    .prepare("SELECT code, max_uses, used_count, is_active FROM invite_codes WHERE code = ?")
-    .get(code) as
-    | { code: string; max_uses: number; used_count: number; is_active: number }
-    | undefined;
+  const inviteRow = await db.queryGet<{
+    code: string;
+    max_uses: number;
+    used_count: number;
+    is_active: number;
+  }>("SELECT code, max_uses, used_count, is_active FROM invite_codes WHERE code = ?", [code]);
 
   if (!inviteRow) {
     return { ok: false, error: "内测邀请码无效，请核对后重试", status: 400 };
   }
-  if (inviteRow.is_active !== 1) {
+  if (Number(inviteRow.is_active) !== 1) {
     return { ok: false, error: "该内测邀请码已停用", status: 400 };
   }
-  if (inviteRow.used_count >= inviteRow.max_uses) {
+  if (Number(inviteRow.used_count) >= Number(inviteRow.max_uses)) {
     return { ok: false, error: "该内测邀请码名额已用完", status: 400 };
   }
 
@@ -443,50 +465,51 @@ export function registerBetaUser(params: {
   const nowIso = new Date().toISOString();
   const passwordHash = hashPassword(password);
 
-  db.exec("BEGIN IMMEDIATE");
   try {
-    const consumeRes = db
-      .prepare(
+    const txOutcome = await db.transaction(async (tx) => {
+      const consumeRes = await tx.execute(
         `UPDATE invite_codes
          SET used_count = used_count + 1
-         WHERE code = ? AND is_active = 1 AND used_count < max_uses`
-      )
-      .run(code);
+         WHERE code = ? AND is_active = 1 AND used_count < max_uses`,
+        [code]
+      );
 
-    if (!consumeRes.changes) {
-      db.exec("ROLLBACK");
-      return { ok: false, error: "邀请码已失效或名额已满", status: 400 };
+      if (!consumeRes.changes) {
+        return { ok: false as const, error: "邀请码已失效或名额已满", status: 400 };
+      }
+
+      await tx.execute(
+        `INSERT INTO users
+          (id, email, password_hash, name, avatar, daily_goal, streak, last_active_date, invite_code_used, created_at)
+         VALUES (?, ?, ?, ?, ?, 5, 0, NULL, ?, ?)`,
+        [userId, email, passwordHash, name, avatar, code, nowIso]
+      );
+
+      return { ok: true as const };
+    });
+
+    if (!txOutcome.ok) {
+      return txOutcome;
     }
-
-    db.prepare(
-      `INSERT INTO users
-        (id, email, password_hash, name, avatar, daily_goal, streak, last_active_date, invite_code_used, created_at)
-       VALUES (?, ?, ?, ?, ?, 5, 0, NULL, ?, ?)`
-    ).run(userId, email, passwordHash, name, avatar, code, nowIso);
-
-    db.exec("COMMIT");
   } catch (err: any) {
-    try {
-      db.exec("ROLLBACK");
-    } catch {
-      // ignore rollback errors
-    }
     if (String(err?.message || "").includes("UNIQUE")) {
       return { ok: false, error: "该邮箱已注册，请直接登录", status: 409 };
     }
     throw err;
   }
 
-  const user = getUserById(userId)!;
-  const { token } = createUserSession(userId);
+  const user = (await getUserById(userId))!;
+  const { token } = await createUserSession(userId);
   return { ok: true, user, token };
 }
 
-export function loginBetaUser(params: {
+export async function loginBetaUser(params: {
   email: string;
   password: string;
-}): { ok: true; user: ServerUserProfile; token: string } | { ok: false; error: string } {
-  const db = ensureMvpTables();
+}): Promise<
+  { ok: true; user: ServerUserProfile; token: string } | { ok: false; error: string }
+> {
+  const db = await ensureMvpTables();
   const email = params.email.trim().toLowerCase();
   const password = params.password || "";
 
@@ -494,28 +517,27 @@ export function loginBetaUser(params: {
     return { ok: false, error: "请输入邮箱和密码" };
   }
 
-  const row = db
-    .prepare(
-      `SELECT id, email, password_hash, name, avatar, daily_goal, streak, last_active_date, invite_code_used, created_at
-       FROM users WHERE email = ?`
-    )
-    .get(email) as any;
+  const row = await db.queryGet(
+    `SELECT id, email, password_hash, name, avatar, daily_goal, streak, last_active_date, invite_code_used, created_at
+     FROM users WHERE email = ?`,
+    [email]
+  );
 
   if (!row || !verifyPasswordHash(password, String(row.password_hash))) {
     return { ok: false, error: "邮箱或密码不正确" };
   }
 
   const user = mapUserRow(row);
-  const { token } = createUserSession(user.id);
+  const { token } = await createUserSession(user.id);
   return { ok: true, user, token };
 }
 
-export function updateBetaUserProfile(
+export async function updateBetaUserProfile(
   userId: string,
   updates: { name?: string; avatar?: string; dailyGoal?: number }
-): ServerUserProfile | null {
-  const db = ensureMvpTables();
-  const current = getUserById(userId);
+): Promise<ServerUserProfile | null> {
+  const db = await ensureMvpTables();
+  const current = await getUserById(userId);
   if (!current) return null;
 
   const nextName =
@@ -531,52 +553,53 @@ export function updateBetaUserProfile(
       ? Math.round(updates.dailyGoal)
       : current.dailyGoal;
 
-  db.prepare(
+  await db.execute(
     `UPDATE users
      SET name = ?, avatar = ?, daily_goal = ?
-     WHERE id = ?`
-  ).run(nextName, nextAvatar, nextGoal, userId);
+     WHERE id = ?`,
+    [nextName, nextAvatar, nextGoal, userId]
+  );
 
   return getUserById(userId);
 }
 
 // ============================================================================
-// Quota Enforcement (Guest: 2 Lifetime Trials, Registered User: 5 Live Calls/Day)
+// Quota Enforcement (Guest: 3 Lifetime Trials, Registered User: 10 Live Calls/Day)
 // ============================================================================
 
 function getUtcDateKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function getQuotaRowCount(subjectKey: string, usageDate: string): number {
-  const db = ensureMvpTables();
-  const row = db
-    .prepare(
-      "SELECT used_count FROM ai_quota_usage WHERE subject_key = ? AND usage_date = ?"
-    )
-    .get(subjectKey, usageDate) as { used_count?: number } | undefined;
+async function getQuotaRowCount(subjectKey: string, usageDate: string): Promise<number> {
+  const db = await ensureMvpTables();
+  const row = await db.queryGet<{ used_count?: number }>(
+    "SELECT used_count FROM ai_quota_usage WHERE subject_key = ? AND usage_date = ?",
+    [subjectKey, usageDate]
+  );
   return Number(row?.used_count || 0);
 }
 
-function incrementQuotaRow(subjectKey: string, usageDate: string): void {
-  const db = ensureMvpTables();
+async function incrementQuotaRow(subjectKey: string, usageDate: string): Promise<void> {
+  const db = await ensureMvpTables();
   const nowIso = new Date().toISOString();
-  db.prepare(
+  await db.execute(
     `INSERT INTO ai_quota_usage (subject_key, usage_date, used_count, updated_at)
      VALUES (?, ?, 1, ?)
      ON CONFLICT(subject_key, usage_date)
-     DO UPDATE SET used_count = used_count + 1, updated_at = excluded.updated_at`
-  ).run(subjectKey, usageDate, nowIso);
+     DO UPDATE SET used_count = used_count + 1, updated_at = excluded.updated_at`,
+    [subjectKey, usageDate, nowIso]
+  );
 }
 
-export function getQuotaStatus(params: {
+export async function getQuotaStatus(params: {
   userId?: string | null;
   visitorId?: string | null;
   ip?: string | null;
-}): QuotaStatus {
+}): Promise<QuotaStatus> {
   if (params.userId) {
     const today = getUtcDateKey();
-    const used = getQuotaRowCount(`user:${params.userId}`, today);
+    const used = await getQuotaRowCount(`user:${params.userId}`, today);
     return {
       mode: "user",
       used,
@@ -588,8 +611,10 @@ export function getQuotaStatus(params: {
 
   const vKey = `guest_vid:${(params.visitorId || "anonymous").slice(0, 80)}`;
   const ipKey = `guest_ip:${(params.ip || "unknown").slice(0, 64)}`;
-  const usedByVid = getQuotaRowCount(vKey, "guest_trial");
-  const usedByIp = getQuotaRowCount(ipKey, "guest_trial");
+  const [usedByVid, usedByIp] = await Promise.all([
+    getQuotaRowCount(vKey, "guest_trial"),
+    getQuotaRowCount(ipKey, "guest_trial"),
+  ]);
   const used = Math.max(usedByVid, usedByIp);
 
   return {
@@ -601,12 +626,20 @@ export function getQuotaStatus(params: {
   };
 }
 
-export function checkCanConsumeAiQuota(params: {
+export async function checkCanConsumeAiQuota(params: {
   userId?: string | null;
   visitorId?: string | null;
   ip?: string | null;
-}): { allowed: true; quota: QuotaStatus } | { allowed: false; code: "GUEST_TRIAL_EXCEEDED" | "DAILY_QUOTA_EXCEEDED"; error: string; quota: QuotaStatus } {
-  const quota = getQuotaStatus(params);
+}): Promise<
+  | { allowed: true; quota: QuotaStatus }
+  | {
+      allowed: false;
+      code: "GUEST_TRIAL_EXCEEDED" | "DAILY_QUOTA_EXCEEDED";
+      error: string;
+      quota: QuotaStatus;
+    }
+> {
+  const quota = await getQuotaStatus(params);
   if (quota.remaining > 0) {
     return { allowed: true, quota };
   }
@@ -628,18 +661,20 @@ export function checkCanConsumeAiQuota(params: {
   };
 }
 
-export function consumeAiQuota(params: {
+export async function consumeAiQuota(params: {
   userId?: string | null;
   visitorId?: string | null;
   ip?: string | null;
-}): QuotaStatus {
+}): Promise<QuotaStatus> {
   if (params.userId) {
-    incrementQuotaRow(`user:${params.userId}`, getUtcDateKey());
+    await incrementQuotaRow(`user:${params.userId}`, getUtcDateKey());
   } else {
     const vKey = `guest_vid:${(params.visitorId || "anonymous").slice(0, 80)}`;
     const ipKey = `guest_ip:${(params.ip || "unknown").slice(0, 64)}`;
-    incrementQuotaRow(vKey, "guest_trial");
-    incrementQuotaRow(ipKey, "guest_trial");
+    await Promise.all([
+      incrementQuotaRow(vKey, "guest_trial"),
+      incrementQuotaRow(ipKey, "guest_trial"),
+    ]);
   }
   return getQuotaStatus(params);
 }
@@ -648,24 +683,27 @@ export function consumeAiQuota(params: {
 // Persistent Global Expression Dictionary Cache (0-Token Cross-User Reuse)
 // ============================================================================
 
-export function getGlobalCachedExpression(normalizedKey: string, promptVersion: string): any | null {
+export async function getGlobalCachedExpression(
+  normalizedKey: string,
+  promptVersion: string
+): Promise<any | null> {
   try {
-    const db = ensureMvpTables();
-    const row = db
-      .prepare(
-        `SELECT payload_json FROM global_expressions
-         WHERE normalized_key = ? AND prompt_version = ?`
-      )
-      .get(normalizedKey, promptVersion) as { payload_json?: string } | undefined;
+    const db = await ensureMvpTables();
+    const row = await db.queryGet<{ payload_json?: string }>(
+      `SELECT payload_json FROM global_expressions
+       WHERE normalized_key = ? AND prompt_version = ?`,
+      [normalizedKey, promptVersion]
+    );
 
     if (!row?.payload_json) return null;
     const parsed = JSON.parse(row.payload_json);
 
-    db.prepare(
+    await db.execute(
       `UPDATE global_expressions
        SET hit_count = hit_count + 1, updated_at = ?
-       WHERE normalized_key = ?`
-    ).run(new Date().toISOString(), normalizedKey);
+       WHERE normalized_key = ?`,
+      [new Date().toISOString(), normalizedKey]
+    );
 
     return parsed;
   } catch (err) {
@@ -674,19 +712,19 @@ export function getGlobalCachedExpression(normalizedKey: string, promptVersion: 
   }
 }
 
-export function saveGlobalCachedExpression(
+export async function saveGlobalCachedExpression(
   normalizedKey: string,
   promptVersion: string,
   payload: any
-): void {
+): Promise<void> {
   try {
-    const db = ensureMvpTables();
+    const db = await ensureMvpTables();
     const nowIso = new Date().toISOString();
     const expression = String(payload?.expression || normalizedKey).slice(0, 120);
     const register = String(payload?.register || "日常生活").slice(0, 32);
     const payloadJson = JSON.stringify(payload);
 
-    db.prepare(
+    await db.execute(
       `INSERT INTO global_expressions
         (normalized_key, prompt_version, expression, register, payload_json, hit_count, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, 0, ?, ?)
@@ -696,8 +734,9 @@ export function saveGlobalCachedExpression(
          expression = excluded.expression,
          register = excluded.register,
          payload_json = excluded.payload_json,
-         updated_at = excluded.updated_at`
-    ).run(normalizedKey, promptVersion, expression, register, payloadJson, nowIso, nowIso);
+         updated_at = excluded.updated_at`,
+      [normalizedKey, promptVersion, expression, register, payloadJson, nowIso, nowIso]
+    );
   } catch (err) {
     console.warn("Failed saving global expression cache:", err);
   }
@@ -716,29 +755,28 @@ function safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
-export function getUserCardsWithSentences(userId: string): any[] {
-  const db = ensureMvpTables();
-  const cardRows = db
-    .prepare(
+export async function getUserCardsWithSentences(userId: string): Promise<any[]> {
+  const db = await ensureMvpTables();
+  const [cardRows, attemptRows] = await Promise.all([
+    db.queryAll(
       `SELECT id, expression, card_json, starred, repetition, interval_days, ease_factor,
               next_review_date, last_reviewed_at, review_history_json, mastery_stage, created_at
        FROM user_cards
        WHERE user_id = ?
-       ORDER BY updated_at DESC, created_at DESC`
-    )
-    .all(userId) as any[];
-
-  const attemptRows = db
-    .prepare(
+       ORDER BY updated_at DESC, created_at DESC`,
+      [userId]
+    ),
+    db.queryAll(
       `SELECT id, card_id, prompt_scenario, user_sentence, score, status,
               is_grammatically_correct, is_collocation_natural, is_sentence_complete,
               missing_parts_json, feedback, native_alternative, alternative_analysis,
               praise_points_json, created_at
        FROM sentence_attempts
        WHERE user_id = ?
-       ORDER BY created_at DESC, rowid DESC`
-    )
-    .all(userId) as any[];
+       ORDER BY created_at DESC, rowid DESC`,
+      [userId]
+    ),
+  ]);
 
   const attemptsByCard = new Map<string, any[]>();
   for (const row of attemptRows) {
@@ -749,9 +787,9 @@ export function getUserCardsWithSentences(userId: string): any[] {
       promptScenario: row.prompt_scenario || undefined,
       score: Number(row.score || 0),
       status: row.status || "natural",
-      isGrammaticallyCorrect: row.is_grammatically_correct === 1,
-      isCollocationNatural: row.is_collocation_natural === 1,
-      isSentenceComplete: row.is_sentence_complete === 1,
+      isGrammaticallyCorrect: Number(row.is_grammatically_correct) === 1,
+      isCollocationNatural: Number(row.is_collocation_natural) === 1,
+      isSentenceComplete: Number(row.is_sentence_complete) === 1,
       missingParts: safeParseJson<string[]>(row.missing_parts_json, []),
       feedback: row.feedback || "",
       nativeAlternative: row.native_alternative || "",
@@ -768,7 +806,7 @@ export function getUserCardsWithSentences(userId: string): any[] {
       ...snapshot,
       id: row.id,
       expression: row.expression,
-      starred: row.starred === 1,
+      starred: Number(row.starred) === 1,
       repetition: Number(row.repetition || 0),
       intervalDays: Number(row.interval_days || 1),
       easeFactor: Number(row.ease_factor || 2.5),
@@ -782,8 +820,8 @@ export function getUserCardsWithSentences(userId: string): any[] {
   });
 }
 
-export function upsertUserCard(userId: string, card: any): void {
-  const db = ensureMvpTables();
+export async function upsertUserCard(userId: string, card: any): Promise<void> {
+  const db = await ensureMvpTables();
   if (!card || typeof card.id !== "string" || !card.id.trim()) return;
 
   const nowIso = new Date().toISOString();
@@ -793,7 +831,7 @@ export function upsertUserCard(userId: string, card: any): void {
     cardWithoutSentences.examples = cardWithoutSentences.examples.slice(0, 24);
   }
 
-  db.prepare(
+  await db.execute(
     `INSERT INTO user_cards
       (id, user_id, expression, card_json, starred, repetition, interval_days, ease_factor,
        next_review_date, last_reviewed_at, review_history_json, mastery_stage, created_at, updated_at)
@@ -810,57 +848,60 @@ export function upsertUserCard(userId: string, card: any): void {
        last_reviewed_at = excluded.last_reviewed_at,
        review_history_json = excluded.review_history_json,
        mastery_stage = excluded.mastery_stage,
-       updated_at = excluded.updated_at`
-  ).run(
-    String(card.id).slice(0, 120),
-    userId,
-    String(card.expression || "").slice(0, 160),
-    JSON.stringify(cardWithoutSentences),
-    card.starred ? 1 : 0,
-    Number(card.repetition || 0),
-    Number(card.intervalDays || 1),
-    Number(card.easeFactor || 2.5),
-    String(card.nextReviewDate || todayStr).slice(0, 32),
-    card.lastReviewedAt ? String(card.lastReviewedAt).slice(0, 32) : null,
-    JSON.stringify(Array.isArray(card.reviewHistory) ? card.reviewHistory.slice(-50) : []),
-    String(card.masteryStage || "new").slice(0, 32),
-    String(card.createdAt || todayStr).slice(0, 32),
-    nowIso
+       updated_at = excluded.updated_at`,
+    [
+      String(card.id).slice(0, 120),
+      userId,
+      String(card.expression || "").slice(0, 160),
+      JSON.stringify(cardWithoutSentences),
+      card.starred ? 1 : 0,
+      Number(card.repetition || 0),
+      Number(card.intervalDays || 1),
+      Number(card.easeFactor || 2.5),
+      String(card.nextReviewDate || todayStr).slice(0, 32),
+      card.lastReviewedAt ? String(card.lastReviewedAt).slice(0, 32) : null,
+      JSON.stringify(Array.isArray(card.reviewHistory) ? card.reviewHistory.slice(-50) : []),
+      String(card.masteryStage || "new").slice(0, 32),
+      String(card.createdAt || todayStr).slice(0, 32),
+      nowIso,
+    ]
   );
 
   if (Array.isArray(userSentences)) {
     for (const rec of userSentences) {
-      upsertSentenceAttempt(userId, String(card.id), rec);
+      await upsertSentenceAttempt(userId, String(card.id), rec);
     }
   }
 }
 
-export function deleteUserCard(userId: string, cardId: string): boolean {
-  const db = ensureMvpTables();
-  db.prepare("DELETE FROM sentence_attempts WHERE user_id = ? AND card_id = ?").run(
+export async function deleteUserCard(userId: string, cardId: string): Promise<boolean> {
+  const db = await ensureMvpTables();
+  await db.execute("DELETE FROM sentence_attempts WHERE user_id = ? AND card_id = ?", [
     userId,
-    cardId
-  );
-  const res = db
-    .prepare("DELETE FROM user_cards WHERE user_id = ? AND id = ?")
-    .run(userId, cardId);
+    cardId,
+  ]);
+  const res = await db.execute("DELETE FROM user_cards WHERE user_id = ? AND id = ?", [
+    userId,
+    cardId,
+  ]);
   return Number(res.changes || 0) > 0;
 }
 
-export function upsertSentenceAttempt(
+export async function upsertSentenceAttempt(
   userId: string,
   cardId: string,
   record: any
-): { isNew: boolean } {
-  const db = ensureMvpTables();
+): Promise<{ isNew: boolean }> {
+  const db = await ensureMvpTables();
   if (!record || typeof record.id !== "string" || !record.sentence) {
     return { isNew: false };
   }
 
   const recId = String(record.id).slice(0, 140);
-  const existing = db
-    .prepare("SELECT id FROM sentence_attempts WHERE user_id = ? AND id = ?")
-    .get(userId, recId);
+  const existing = await db.queryGet(
+    "SELECT id FROM sentence_attempts WHERE user_id = ? AND id = ?",
+    [userId, recId]
+  );
 
   const mode = String(record.promptScenario || "").includes("多词串联")
     ? "combo"
@@ -870,7 +911,7 @@ export function upsertSentenceAttempt(
     32
   );
 
-  db.prepare(
+  await db.execute(
     `INSERT INTO sentence_attempts
       (id, user_id, card_id, mode, prompt_scenario, user_sentence, score, status,
        is_grammatically_correct, is_collocation_natural, is_sentence_complete,
@@ -890,43 +931,44 @@ export function upsertSentenceAttempt(
        feedback = excluded.feedback,
        native_alternative = excluded.native_alternative,
        alternative_analysis = excluded.alternative_analysis,
-       praise_points_json = excluded.praise_points_json`
-  ).run(
-    recId,
-    userId,
-    String(cardId).slice(0, 120),
-    mode,
-    String(record.promptScenario || "").slice(0, 400),
-    String(record.sentence || "").slice(0, 2000),
-    Math.max(0, Math.min(100, Math.round(Number(record.score || 0)))),
-    String(record.status || "natural").slice(0, 32),
-    record.isGrammaticallyCorrect === false ? 0 : 1,
-    record.isCollocationNatural === false ? 0 : 1,
-    record.isSentenceComplete === false ? 0 : 1,
-    JSON.stringify(Array.isArray(record.missingParts) ? record.missingParts.slice(0, 10) : []),
-    String(record.feedback || "").slice(0, 1500),
-    String(record.nativeAlternative || "").slice(0, 1500),
-    String(record.alternativeAnalysis || "").slice(0, 1500),
-    JSON.stringify(Array.isArray(record.praisePoints) ? record.praisePoints.slice(0, 10) : []),
-    createdAt
+       praise_points_json = excluded.praise_points_json`,
+    [
+      recId,
+      userId,
+      String(cardId).slice(0, 120),
+      mode,
+      String(record.promptScenario || "").slice(0, 400),
+      String(record.sentence || "").slice(0, 2000),
+      Math.max(0, Math.min(100, Math.round(Number(record.score || 0)))),
+      String(record.status || "natural").slice(0, 32),
+      record.isGrammaticallyCorrect === false ? 0 : 1,
+      record.isCollocationNatural === false ? 0 : 1,
+      record.isSentenceComplete === false ? 0 : 1,
+      JSON.stringify(Array.isArray(record.missingParts) ? record.missingParts.slice(0, 10) : []),
+      String(record.feedback || "").slice(0, 1500),
+      String(record.nativeAlternative || "").slice(0, 1500),
+      String(record.alternativeAnalysis || "").slice(0, 1500),
+      JSON.stringify(Array.isArray(record.praisePoints) ? record.praisePoints.slice(0, 10) : []),
+      createdAt,
+    ]
   );
 
   return { isNew: !existing };
 }
 
-export function syncLocalCardsToUser(
+export async function syncLocalCardsToUser(
   userId: string,
   localCards: any[],
   localStreak?: number,
   localLastActiveDate?: string | null
-): {
+): Promise<{
   cards: any[];
   syncedCardsCount: number;
   syncedSentencesCount: number;
   user: ServerUserProfile | null;
-} {
-  const db = ensureMvpTables();
-  const existingCards = getUserCardsWithSentences(userId);
+}> {
+  const db = await ensureMvpTables();
+  const existingCards = await getUserCardsWithSentences(userId);
   const existingMap = new Map(existingCards.map((c) => [c.id, c]));
 
   let syncedCardsCount = 0;
@@ -938,19 +980,18 @@ export function syncLocalCardsToUser(
       const cloudCard = existingMap.get(localCard.id);
 
       if (!cloudCard) {
-        upsertUserCard(userId, localCard);
+        await upsertUserCard(userId, localCard);
         syncedCardsCount += 1;
         syncedSentencesCount += Array.isArray(localCard.userSentences)
           ? localCard.userSentences.length
           : 0;
       } else {
-        // Merge SRS if local has higher repetition, and merge any unsynced sentences
         if (Number(localCard.repetition || 0) > Number(cloudCard.repetition || 0)) {
-          upsertUserCard(userId, { ...localCard, userSentences: undefined });
+          await upsertUserCard(userId, { ...localCard, userSentences: undefined });
         }
         if (Array.isArray(localCard.userSentences)) {
           for (const rec of localCard.userSentences) {
-            const { isNew } = upsertSentenceAttempt(userId, localCard.id, rec);
+            const { isNew } = await upsertSentenceAttempt(userId, localCard.id, rec);
             if (isNew) syncedSentencesCount += 1;
           }
         }
@@ -966,7 +1007,7 @@ export function syncLocalCardsToUser(
   ) {
     const trustedDate = resolveTrustedStudyDate(localLastActiveDate);
     if (trustedDate === localLastActiveDate) {
-      const user = getUserById(userId);
+      const user = await getUserById(userId);
       if (user) {
         const cloudDate = user.lastActiveDate;
         const safeLocalStreak = Math.min(3650, Math.round(localStreak));
@@ -975,23 +1016,31 @@ export function syncLocalCardsToUser(
             cloudDate && shiftYmd(localLastActiveDate, -1) === cloudDate
               ? Math.max(user.streak + 1, safeLocalStreak)
               : Math.max(user.streak, safeLocalStreak);
-          db.prepare("UPDATE users SET streak = ?, last_active_date = ? WHERE id = ?").run(
+          await db.execute("UPDATE users SET streak = ?, last_active_date = ? WHERE id = ?", [
             nextStreak,
             localLastActiveDate,
-            userId
-          );
+            userId,
+          ]);
         } else if (localLastActiveDate === cloudDate && safeLocalStreak > user.streak) {
-          db.prepare("UPDATE users SET streak = ? WHERE id = ?").run(safeLocalStreak, userId);
+          await db.execute("UPDATE users SET streak = ? WHERE id = ?", [
+            safeLocalStreak,
+            userId,
+          ]);
         }
       }
     }
   }
 
+  const [cards, user] = await Promise.all([
+    getUserCardsWithSentences(userId),
+    getUserById(userId),
+  ]);
+
   return {
-    cards: getUserCardsWithSentences(userId),
+    cards,
     syncedCardsCount,
     syncedSentencesCount,
-    user: getUserById(userId),
+    user,
   };
 }
 
@@ -999,20 +1048,17 @@ export function syncLocalCardsToUser(
 // Admin Beta Management Queries (Invite Codes, Users, Global Cache Stats)
 // ============================================================================
 
-export function getAdminBetaOverview() {
-  const db = ensureMvpTables();
+export async function getAdminBetaOverview() {
+  const db = await ensureMvpTables();
   const today = getUtcDateKey();
 
-  const invites = db
-    .prepare(
+  const [invites, userRows, cacheAgg, topCached] = await Promise.all([
+    db.queryAll(
       `SELECT code, note, max_uses, used_count, is_active, created_at
        FROM invite_codes
        ORDER BY created_at DESC`
-    )
-    .all() as any[];
-
-  const userRows = db
-    .prepare(
+    ),
+    db.queryAll(
       `SELECT
          u.id, u.email, u.name, u.avatar, u.streak, u.invite_code_used, u.last_active_date, u.created_at,
          (SELECT COUNT(*) FROM user_cards uc WHERE uc.user_id = u.id) AS card_count,
@@ -1020,25 +1066,20 @@ export function getAdminBetaOverview() {
          COALESCE((SELECT q.used_count FROM ai_quota_usage q WHERE q.subject_key = ('user:' || u.id) AND q.usage_date = ?), 0) AS today_ai_used
        FROM users u
        ORDER BY u.created_at DESC
-       LIMIT 200`
-    )
-    .all(today) as any[];
-
-  const cacheAgg = db
-    .prepare(
+       LIMIT 200`,
+      [today]
+    ),
+    db.queryGet<{ total_cached?: number; total_hits?: number }>(
       `SELECT COUNT(*) AS total_cached, COALESCE(SUM(hit_count), 0) AS total_hits
        FROM global_expressions`
-    )
-    .get() as { total_cached?: number; total_hits?: number } | undefined;
-
-  const topCached = db
-    .prepare(
+    ),
+    db.queryAll(
       `SELECT expression, register, prompt_version, hit_count, updated_at
        FROM global_expressions
        ORDER BY hit_count DESC, updated_at DESC
        LIMIT 20`
-    )
-    .all() as any[];
+    ),
+  ]);
 
   return {
     limits: {
@@ -1050,7 +1091,7 @@ export function getAdminBetaOverview() {
       note: String(i.note || ""),
       maxUses: Number(i.max_uses || 0),
       usedCount: Number(i.used_count || 0),
-      isActive: i.is_active === 1,
+      isActive: Number(i.is_active) === 1,
       createdAt: String(i.created_at),
     })),
     users: userRows.map((u) => ({
@@ -1080,12 +1121,12 @@ export function getAdminBetaOverview() {
   };
 }
 
-export function createInviteCode(params: {
+export async function createInviteCode(params: {
   code?: string;
   maxUses?: number;
   note?: string;
-}): { ok: true; invite: any } | { ok: false; error: string } {
-  const db = ensureMvpTables();
+}): Promise<{ ok: true; invite: any } | { ok: false; error: string }> {
+  const db = await ensureMvpTables();
   const rawCode = (params.code || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
   const code =
     rawCode.length >= 4
@@ -1096,15 +1137,16 @@ export function createInviteCode(params: {
   const note = String(params.note || "").trim().slice(0, 120);
   const nowIso = new Date().toISOString();
 
-  const existing = db.prepare("SELECT code FROM invite_codes WHERE code = ?").get(code);
+  const existing = await db.queryGet("SELECT code FROM invite_codes WHERE code = ?", [code]);
   if (existing) {
     return { ok: false, error: `邀请码 ${code} 已存在，请换一个名称` };
   }
 
-  db.prepare(
+  await db.execute(
     `INSERT INTO invite_codes (code, note, max_uses, used_count, is_active, created_at)
-     VALUES (?, ?, ?, 0, 1, ?)`
-  ).run(code, note, maxUses, nowIso);
+     VALUES (?, ?, ?, 0, 1, ?)`,
+    [code, note, maxUses, nowIso]
+  );
 
   return {
     ok: true,
@@ -1119,29 +1161,34 @@ export function createInviteCode(params: {
   };
 }
 
-export function updateInviteCode(
+export async function updateInviteCode(
   code: string,
   updates: { isActive?: boolean; maxUses?: number }
-): boolean {
-  const db = ensureMvpTables();
+): Promise<boolean> {
+  const db = await ensureMvpTables();
   const cleanCode = code.trim().toUpperCase();
-  const row = db
-    .prepare("SELECT code, max_uses, is_active FROM invite_codes WHERE code = ?")
-    .get(cleanCode) as { code: string; max_uses: number; is_active: number } | undefined;
+  const row = await db.queryGet<{ code: string; max_uses: number; is_active: number }>(
+    "SELECT code, max_uses, is_active FROM invite_codes WHERE code = ?",
+    [cleanCode]
+  );
   if (!row) return false;
 
   const nextActive =
-    typeof updates.isActive === "boolean" ? (updates.isActive ? 1 : 0) : row.is_active;
+    typeof updates.isActive === "boolean"
+      ? updates.isActive
+        ? 1
+        : 0
+      : Number(row.is_active);
   const nextMaxUses =
     typeof updates.maxUses === "number" && updates.maxUses >= 1 && updates.maxUses <= 10000
       ? Math.round(updates.maxUses)
-      : row.max_uses;
+      : Number(row.max_uses);
 
-  db.prepare("UPDATE invite_codes SET is_active = ?, max_uses = ? WHERE code = ?").run(
+  await db.execute("UPDATE invite_codes SET is_active = ?, max_uses = ? WHERE code = ?", [
     nextActive,
     nextMaxUses,
-    cleanCode
-  );
+    cleanCode,
+  ]);
   return true;
 }
 
@@ -1149,33 +1196,40 @@ export function updateInviteCode(
 // Persistent Cross-User Word Lookup Cache (Instant <1ms repeated lookups)
 // ============================================================================
 
-export function getCachedWordLookup(cacheKey: string): any | null {
+export async function getCachedWordLookup(cacheKey: string): Promise<any | null> {
   try {
-    const db = ensureMvpTables();
-    const row = db
-      .prepare("SELECT payload_json FROM word_lookup_cache WHERE cache_key = ?")
-      .get(cacheKey) as { payload_json?: string } | undefined;
+    const db = await ensureMvpTables();
+    const row = await db.queryGet<{ payload_json?: string }>(
+      "SELECT payload_json FROM word_lookup_cache WHERE cache_key = ?",
+      [cacheKey]
+    );
     if (!row?.payload_json) return null;
-    db.prepare(
-      "UPDATE word_lookup_cache SET hit_count = hit_count + 1, updated_at = ? WHERE cache_key = ?"
-    ).run(new Date().toISOString(), cacheKey);
+    await db.execute(
+      "UPDATE word_lookup_cache SET hit_count = hit_count + 1, updated_at = ? WHERE cache_key = ?",
+      [new Date().toISOString(), cacheKey]
+    );
     return JSON.parse(row.payload_json);
   } catch {
     return null;
   }
 }
 
-export function saveCachedWordLookup(cacheKey: string, wordKey: string, payload: any): void {
+export async function saveCachedWordLookup(
+  cacheKey: string,
+  wordKey: string,
+  payload: any
+): Promise<void> {
   try {
-    const db = ensureMvpTables();
+    const db = await ensureMvpTables();
     const nowIso = new Date().toISOString();
-    db.prepare(
+    await db.execute(
       `INSERT INTO word_lookup_cache (cache_key, word_key, payload_json, hit_count, created_at, updated_at)
        VALUES (?, ?, ?, 0, ?, ?)
        ON CONFLICT(cache_key) DO UPDATE SET
          payload_json = excluded.payload_json,
-         updated_at = excluded.updated_at`
-    ).run(cacheKey, wordKey.toLowerCase(), JSON.stringify(payload), nowIso, nowIso);
+         updated_at = excluded.updated_at`,
+      [cacheKey, wordKey.toLowerCase(), JSON.stringify(payload), nowIso, nowIso]
+    );
   } catch {
     // non-fatal cache write failure
   }

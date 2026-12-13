@@ -1,7 +1,5 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { getDbClient, type DbClient } from "./dbClient.ts";
 
 export type TelemetryEventType =
   | "review_session_started"
@@ -59,72 +57,80 @@ export interface AiRequestLogInput {
   visitorId?: string | null;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), "data");
-const DB_PATH = path.resolve(DATA_DIR, "nativeflow-telemetry.db");
+let telemetryTablesInitPromise: Promise<DbClient> | null = null;
 
-let dbInstance: DatabaseSync | null = null;
+export async function getDb(): Promise<DbClient> {
+  if (telemetryTablesInitPromise) return telemetryTablesInitPromise;
 
-export function getDb(): DatabaseSync {
-  if (dbInstance) return dbInstance;
+  telemetryTablesInitPromise = (async () => {
+    const db = getDbClient();
 
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const db = new DatabaseSync(DB_PATH);
-  db.exec("PRAGMA journal_mode = WAL;");
-  db.exec("PRAGMA busy_timeout = 5000;");
+    await db.executeMultiple(`
+      CREATE TABLE IF NOT EXISTS admin_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
 
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS admin_settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
+      CREATE TABLE IF NOT EXISTS admin_sessions (
+        token_hash TEXT PRIMARY KEY,
+        expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
 
-    CREATE TABLE IF NOT EXISTS learning_events (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      session_id TEXT NOT NULL,
-      visitor_id TEXT NOT NULL,
-      event_type TEXT NOT NULL,
-      mode TEXT NOT NULL,
-      card_id TEXT,
-      meta_json TEXT,
-      created_at TEXT NOT NULL
-    );
+      CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires_at
+        ON admin_sessions(expires_at);
 
-    CREATE INDEX IF NOT EXISTS idx_learning_events_created_at ON learning_events(created_at);
-    CREATE INDEX IF NOT EXISTS idx_learning_events_event_type ON learning_events(event_type);
-    CREATE INDEX IF NOT EXISTS idx_learning_events_session_id ON learning_events(session_id);
+      CREATE TABLE IF NOT EXISTS learning_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL,
+        visitor_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        card_id TEXT,
+        meta_json TEXT,
+        created_at TEXT NOT NULL
+      );
 
-    CREATE TABLE IF NOT EXISTS ai_request_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      endpoint TEXT NOT NULL,
-      model_used TEXT NOT NULL,
-      cache_hit INTEGER NOT NULL DEFAULT 0,
-      status TEXT NOT NULL,
-      http_status INTEGER NOT NULL,
-      latency_ms INTEGER NOT NULL,
-      prompt_tokens INTEGER NOT NULL DEFAULT 0,
-      output_tokens INTEGER NOT NULL DEFAULT 0,
-      total_tokens INTEGER NOT NULL DEFAULT 0,
-      error_message TEXT,
-      visitor_id TEXT,
-      created_at TEXT NOT NULL
-    );
+      CREATE INDEX IF NOT EXISTS idx_learning_events_created_at ON learning_events(created_at);
+      CREATE INDEX IF NOT EXISTS idx_learning_events_event_type ON learning_events(event_type);
+      CREATE INDEX IF NOT EXISTS idx_learning_events_session_id ON learning_events(session_id);
 
-    CREATE INDEX IF NOT EXISTS idx_ai_logs_created_at ON ai_request_logs(created_at);
-    CREATE INDEX IF NOT EXISTS idx_ai_logs_endpoint ON ai_request_logs(endpoint);
-    CREATE INDEX IF NOT EXISTS idx_ai_logs_status ON ai_request_logs(status);
-  `);
+      CREATE TABLE IF NOT EXISTS ai_request_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        endpoint TEXT NOT NULL,
+        model_used TEXT NOT NULL,
+        cache_hit INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL,
+        http_status INTEGER NOT NULL,
+        latency_ms INTEGER NOT NULL,
+        prompt_tokens INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        total_tokens INTEGER NOT NULL DEFAULT 0,
+        error_message TEXT,
+        visitor_id TEXT,
+        created_at TEXT NOT NULL
+      );
 
-  dbInstance = db;
-  return db;
+      CREATE INDEX IF NOT EXISTS idx_ai_logs_created_at ON ai_request_logs(created_at);
+      CREATE INDEX IF NOT EXISTS idx_ai_logs_endpoint ON ai_request_logs(endpoint);
+      CREATE INDEX IF NOT EXISTS idx_ai_logs_status ON ai_request_logs(status);
+    `);
+
+    return db;
+  })().catch((err) => {
+    telemetryTablesInitPromise = null;
+    throw err;
+  });
+
+  return telemetryTablesInitPromise;
 }
 
 // ============================================================================
-// Admin Passcode & In-Memory Bearer Sessions
+// Admin Passcode & Persistent Hashed Bearer Sessions (Cloud Run safe)
 // ============================================================================
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
-const adminSessions = new Map<string, { expiresAt: number }>();
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_LOGIN_ATTEMPTS = 10;
@@ -132,6 +138,10 @@ const loginAttemptsByIp = new Map<string, { count: number; resetAt: number }>();
 
 function getEnvPasscode(): string {
   return (process.env.ADMIN_PASSCODE || "").trim();
+}
+
+function hashAdminSessionToken(token: string): string {
+  return crypto.createHash("sha256").update(token).digest("hex");
 }
 
 function hashPasscode(passcode: string): string {
@@ -160,11 +170,12 @@ function timingSafeCompareStrings(a: string, b: string): boolean {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
-function getStoredPasscodeHash(): string | null {
-  const db = getDb();
-  const row = db
-    .prepare("SELECT value FROM admin_settings WHERE key = ?")
-    .get("admin_passcode_hash") as { value?: string } | undefined;
+async function getStoredPasscodeHash(): Promise<string | null> {
+  const db = await getDb();
+  const row = await db.queryGet<{ value?: string }>(
+    "SELECT value FROM admin_settings WHERE key = ?",
+    ["admin_passcode_hash"]
+  );
   return typeof row?.value === "string" && row.value.length > 0 ? row.value : null;
 }
 
@@ -197,16 +208,21 @@ export function clearFailedLoginAttempts(ip: string): void {
   loginAttemptsByIp.delete(ip);
 }
 
-export function getAdminAuthStatus(): { configuredByEnv: boolean; needsSetup: boolean } {
+export async function getAdminAuthStatus(): Promise<{
+  configuredByEnv: boolean;
+  needsSetup: boolean;
+}> {
   const envPasscode = getEnvPasscode();
   if (envPasscode.length > 0) {
     return { configuredByEnv: true, needsSetup: false };
   }
-  const stored = getStoredPasscodeHash();
+  const stored = await getStoredPasscodeHash();
   return { configuredByEnv: false, needsSetup: !stored };
 }
 
-export function claimInitialAdminPasscode(passcode: string): { ok: boolean; error?: string } {
+export async function claimInitialAdminPasscode(
+  passcode: string
+): Promise<{ ok: boolean; error?: string }> {
   if (getEnvPasscode().length > 0) {
     return { ok: false, error: "环境变量已配置管理员口令，请直接登录" };
   }
@@ -215,14 +231,13 @@ export function claimInitialAdminPasscode(passcode: string): { ok: boolean; erro
     return { ok: false, error: "管理员口令长度需在 6 至 128 位之间" };
   }
 
-  const db = getDb();
+  const db = await getDb();
   const hashed = hashPasscode(trimmed);
   const nowIso = new Date().toISOString();
-  const result = db
-    .prepare(
-      "INSERT OR IGNORE INTO admin_settings (key, value, updated_at) VALUES (?, ?, ?)"
-    )
-    .run("admin_passcode_hash", hashed, nowIso);
+  const result = await db.execute(
+    "INSERT OR IGNORE INTO admin_settings (key, value, updated_at) VALUES (?, ?, ?)",
+    ["admin_passcode_hash", hashed, nowIso]
+  );
 
   if (!result.changes) {
     return { ok: false, error: "管理员口令已完成初始化，请直接登录" };
@@ -230,7 +245,7 @@ export function claimInitialAdminPasscode(passcode: string): { ok: boolean; erro
   return { ok: true };
 }
 
-export function verifyAdminPasscode(passcode: string): boolean {
+export async function verifyAdminPasscode(passcode: string): Promise<boolean> {
   const trimmed = passcode.trim();
   if (!trimmed) return false;
 
@@ -239,40 +254,55 @@ export function verifyAdminPasscode(passcode: string): boolean {
     return timingSafeCompareStrings(trimmed, envPasscode);
   }
 
-  const stored = getStoredPasscodeHash();
+  const stored = await getStoredPasscodeHash();
   if (!stored) return false;
   return verifyPasscodeHash(trimmed, stored);
 }
 
-export function createAdminSession(): { token: string; expiresAt: string } {
-  const now = Date.now();
-  // Clean up expired sessions
-  for (const [k, v] of adminSessions.entries()) {
-    if (v.expiresAt <= now) {
-      adminSessions.delete(k);
-    }
-  }
+export async function createAdminSession(): Promise<{ token: string; expiresAt: string }> {
+  const db = await getDb();
+  const nowIso = new Date().toISOString();
+  await db.execute("DELETE FROM admin_sessions WHERE expires_at <= ?", [nowIso]);
+
   const token = crypto.randomBytes(32).toString("hex");
-  const expiresAt = now + SESSION_TTL_MS;
-  adminSessions.set(token, { expiresAt });
-  return { token, expiresAt: new Date(expiresAt).toISOString() };
+  const tokenHash = hashAdminSessionToken(token);
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
+
+  await db.execute(
+    `INSERT INTO admin_sessions (token_hash, expires_at, created_at)
+     VALUES (?, ?, ?)`,
+    [tokenHash, expiresAt, nowIso]
+  );
+
+  return { token, expiresAt };
 }
 
-export function verifyAdminSessionToken(token: string | undefined | null): boolean {
+export async function verifyAdminSessionToken(
+  token: string | undefined | null
+): Promise<boolean> {
   if (!token) return false;
-  const session = adminSessions.get(token);
-  if (!session) return false;
-  if (session.expiresAt <= Date.now()) {
-    adminSessions.delete(token);
+  const db = await getDb();
+  const tokenHash = hashAdminSessionToken(token);
+  const row = await db.queryGet<{ expires_at?: string }>(
+    "SELECT expires_at FROM admin_sessions WHERE token_hash = ?",
+    [tokenHash]
+  );
+  if (!row?.expires_at) return false;
+  if (row.expires_at <= new Date().toISOString()) {
+    await db.execute("DELETE FROM admin_sessions WHERE token_hash = ?", [tokenHash]);
     return false;
   }
   return true;
 }
 
-export function revokeAdminSessionToken(token: string | undefined | null): void {
-  if (token) {
-    adminSessions.delete(token);
-  }
+export async function revokeAdminSessionToken(
+  token: string | undefined | null
+): Promise<void> {
+  if (!token) return;
+  const db = await getDb();
+  await db.execute("DELETE FROM admin_sessions WHERE token_hash = ?", [
+    hashAdminSessionToken(token),
+  ]);
 }
 
 // ============================================================================
@@ -284,9 +314,9 @@ function safeTruncate(val: unknown, maxLen: number): string {
   return val.trim().slice(0, maxLen);
 }
 
-export function recordLearningEvent(input: LearningEventInput): void {
+export async function recordLearningEvent(input: LearningEventInput): Promise<void> {
   try {
-    const db = getDb();
+    const db = await getDb();
     const sessionId = safeTruncate(input.sessionId, 80) || "unknown_session";
     const visitorId = safeTruncate(input.visitorId, 80) || "anonymous";
     const cardId = input.cardId ? safeTruncate(input.cardId, 160) : null;
@@ -301,27 +331,28 @@ export function recordLearningEvent(input: LearningEventInput): void {
       }
     }
 
-    db.prepare(
+    await db.execute(
       `INSERT INTO learning_events
         (session_id, visitor_id, event_type, mode, card_id, meta_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      sessionId,
-      visitorId,
-      input.eventType,
-      input.mode,
-      cardId,
-      metaJson,
-      new Date().toISOString()
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        sessionId,
+        visitorId,
+        input.eventType,
+        input.mode,
+        cardId,
+        metaJson,
+        new Date().toISOString(),
+      ]
     );
   } catch (err) {
     console.error("Failed to record learning event:", err);
   }
 }
 
-export function recordAiRequestLog(input: AiRequestLogInput): void {
+export async function recordAiRequestLog(input: AiRequestLogInput): Promise<void> {
   try {
-    const db = getDb();
+    const db = await getDb();
     const endpoint = safeTruncate(input.endpoint, 80) || "unknown";
     const modelUsed = safeTruncate(input.modelUsed, 80) || "unknown";
     const status = input.status === "error" ? "error" : "success";
@@ -336,24 +367,25 @@ export function recordAiRequestLog(input: AiRequestLogInput): void {
     const errorMessage = input.errorMessage ? safeTruncate(input.errorMessage, 300) : null;
     const visitorId = input.visitorId ? safeTruncate(input.visitorId, 80) : null;
 
-    db.prepare(
+    await db.execute(
       `INSERT INTO ai_request_logs
         (endpoint, model_used, cache_hit, status, http_status, latency_ms,
          prompt_tokens, output_tokens, total_tokens, error_message, visitor_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      endpoint,
-      modelUsed,
-      input.cacheHit ? 1 : 0,
-      status,
-      httpStatus,
-      latencyMs,
-      promptTokens,
-      outputTokens,
-      totalTokens,
-      errorMessage,
-      visitorId,
-      new Date().toISOString()
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        endpoint,
+        modelUsed,
+        input.cacheHit ? 1 : 0,
+        status,
+        httpStatus,
+        latencyMs,
+        promptTokens,
+        outputTokens,
+        totalTokens,
+        errorMessage,
+        visitorId,
+        new Date().toISOString(),
+      ]
     );
   } catch (err) {
     console.error("Failed to record AI request log:", err);
@@ -388,56 +420,20 @@ function calcPercentile(sortedNumbers: number[], p: number): number {
   return sortedNumbers[idx];
 }
 
-export function getAnalyticsOverview(range: AnalyticsRange = "7d") {
-  const db = getDb();
+export async function getAnalyticsOverview(range: AnalyticsRange = "7d") {
+  const db = await getDb();
   const sinceIso = getRangeSinceIso(range);
 
-  const eventRows = (
-    sinceIso
-      ? db
-          .prepare(
-            `SELECT session_id, visitor_id, event_type, mode, card_id, created_at
-             FROM learning_events
-             WHERE created_at >= ?
-             ORDER BY created_at ASC`
-          )
-          .all(sinceIso)
-      : db
-          .prepare(
-            `SELECT session_id, visitor_id, event_type, mode, card_id, created_at
-             FROM learning_events
-             ORDER BY created_at ASC`
-          )
-          .all()
-  ) as Array<{
+  type EventRow = {
     session_id: string;
     visitor_id: string;
     event_type: string;
     mode: string;
     card_id: string | null;
     created_at: string;
-  }>;
+  };
 
-  const aiRows = (
-    sinceIso
-      ? db
-          .prepare(
-            `SELECT endpoint, model_used, cache_hit, status, http_status, latency_ms,
-                    prompt_tokens, output_tokens, total_tokens, created_at
-             FROM ai_request_logs
-             WHERE created_at >= ?
-             ORDER BY created_at ASC`
-          )
-          .all(sinceIso)
-      : db
-          .prepare(
-            `SELECT endpoint, model_used, cache_hit, status, http_status, latency_ms,
-                    prompt_tokens, output_tokens, total_tokens, created_at
-             FROM ai_request_logs
-             ORDER BY created_at ASC`
-          )
-          .all()
-  ) as Array<{
+  type AiRow = {
     endpoint: string;
     model_used: string;
     cache_hit: number;
@@ -448,7 +444,38 @@ export function getAnalyticsOverview(range: AnalyticsRange = "7d") {
     output_tokens: number;
     total_tokens: number;
     created_at: string;
-  }>;
+  };
+
+  const [eventRows, aiRows] = await Promise.all([
+    sinceIso
+      ? db.queryAll<EventRow>(
+          `SELECT session_id, visitor_id, event_type, mode, card_id, created_at
+           FROM learning_events
+           WHERE created_at >= ?
+           ORDER BY created_at ASC`,
+          [sinceIso]
+        )
+      : db.queryAll<EventRow>(
+          `SELECT session_id, visitor_id, event_type, mode, card_id, created_at
+           FROM learning_events
+           ORDER BY created_at ASC`
+        ),
+    sinceIso
+      ? db.queryAll<AiRow>(
+          `SELECT endpoint, model_used, cache_hit, status, http_status, latency_ms,
+                  prompt_tokens, output_tokens, total_tokens, created_at
+           FROM ai_request_logs
+           WHERE created_at >= ?
+           ORDER BY created_at ASC`,
+          [sinceIso]
+        )
+      : db.queryAll<AiRow>(
+          `SELECT endpoint, model_used, cache_hit, status, http_status, latency_ms,
+                  prompt_tokens, output_tokens, total_tokens, created_at
+           FROM ai_request_logs
+           ORDER BY created_at ASC`
+        ),
+  ]);
 
   // --- Learning Funnel Aggregation ---
   const uniqueVisitors = new Set<string>();
@@ -650,27 +677,32 @@ export function getAnalyticsOverview(range: AnalyticsRange = "7d") {
   for (const row of aiRows) {
     totalAiRequests += 1;
     const isSuccess = row.status === "success";
-    const isCache = row.cache_hit === 1;
+    const isCache = Number(row.cache_hit) === 1;
     if (isSuccess) successAiRequests += 1;
     else errorAiRequests += 1;
     if (isCache) cacheHitRequests += 1;
 
-    latencySum += row.latency_ms;
-    allLatencies.push(row.latency_ms);
+    const latencyMs = Number(row.latency_ms || 0);
+    const pTokens = Number(row.prompt_tokens || 0);
+    const oTokens = Number(row.output_tokens || 0);
+    const tTokens = Number(row.total_tokens || 0);
+
+    latencySum += latencyMs;
+    allLatencies.push(latencyMs);
     if (!isCache) {
       uncachedCount += 1;
-      uncachedLatencySum += row.latency_ms;
-      uncachedLatencies.push(row.latency_ms);
+      uncachedLatencySum += latencyMs;
+      uncachedLatencies.push(latencyMs);
     }
 
-    totalPromptTokens += row.prompt_tokens;
-    totalOutputTokens += row.output_tokens;
-    totalTokens += row.total_tokens;
+    totalPromptTokens += pTokens;
+    totalOutputTokens += oTokens;
+    totalTokens += tTokens;
 
     const day = ensureDay(row.created_at);
     day.aiRequests += 1;
     if (!isSuccess) day.aiErrors += 1;
-    day.totalTokens += row.total_tokens;
+    day.totalTokens += tTokens;
 
     let ep = endpointMap.get(row.endpoint);
     if (!ep) {
@@ -692,11 +724,11 @@ export function getAnalyticsOverview(range: AnalyticsRange = "7d") {
     if (isSuccess) ep.successCount += 1;
     else ep.errorCount += 1;
     if (isCache) ep.cacheHits += 1;
-    ep.latencySum += row.latency_ms;
-    ep.latencies.push(row.latency_ms);
-    ep.promptTokens += row.prompt_tokens;
-    ep.outputTokens += row.output_tokens;
-    ep.totalTokens += row.total_tokens;
+    ep.latencySum += latencyMs;
+    ep.latencies.push(latencyMs);
+    ep.promptTokens += pTokens;
+    ep.outputTokens += oTokens;
+    ep.totalTokens += tTokens;
   }
 
   allLatencies.sort((a, b) => a - b);
@@ -801,14 +833,14 @@ export function getAnalyticsOverview(range: AnalyticsRange = "7d") {
   };
 }
 
-export function getAiRequestLogs(options: {
+export async function getAiRequestLogs(options: {
   range?: AnalyticsRange;
   endpoint?: string;
   status?: "all" | "success" | "error";
   cacheFilter?: "all" | "live" | "cache";
   limit?: number;
 }) {
-  const db = getDb();
+  const db = await getDb();
   const conditions: string[] = [];
   const params: Array<string | number> = [];
 
@@ -834,16 +866,7 @@ export function getAiRequestLogs(options: {
   const limit = Math.min(200, Math.max(1, Number(options.limit) || 100));
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
-  const rows = db
-    .prepare(
-      `SELECT id, endpoint, model_used, cache_hit, status, http_status, latency_ms,
-              prompt_tokens, output_tokens, total_tokens, error_message, visitor_id, created_at
-       FROM ai_request_logs
-       ${whereClause}
-       ORDER BY id DESC
-       LIMIT ?`
-    )
-    .all(...params, limit) as Array<{
+  const rows = await db.queryAll<{
     id: number;
     endpoint: string;
     model_used: string;
@@ -857,19 +880,27 @@ export function getAiRequestLogs(options: {
     error_message: string | null;
     visitor_id: string | null;
     created_at: string;
-  }>;
+  }>(
+    `SELECT id, endpoint, model_used, cache_hit, status, http_status, latency_ms,
+            prompt_tokens, output_tokens, total_tokens, error_message, visitor_id, created_at
+     FROM ai_request_logs
+     ${whereClause}
+     ORDER BY id DESC
+     LIMIT ?`,
+    [...params, limit]
+  );
 
   return rows.map((r) => ({
-    id: r.id,
+    id: Number(r.id),
     endpoint: r.endpoint,
     modelUsed: r.model_used,
-    cacheHit: r.cache_hit === 1,
+    cacheHit: Number(r.cache_hit) === 1,
     status: r.status as "success" | "error",
-    httpStatus: r.http_status,
-    latencyMs: r.latency_ms,
-    promptTokens: r.prompt_tokens,
-    outputTokens: r.output_tokens,
-    totalTokens: r.total_tokens,
+    httpStatus: Number(r.http_status),
+    latencyMs: Number(r.latency_ms),
+    promptTokens: Number(r.prompt_tokens),
+    outputTokens: Number(r.output_tokens),
+    totalTokens: Number(r.total_tokens),
     errorMessage: r.error_message,
     visitorId: r.visitor_id,
     createdAt: r.created_at,

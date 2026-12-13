@@ -130,7 +130,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
           <div className="flex items-center space-x-2 text-amber-100 text-xs font-semibold uppercase tracking-wider mb-1">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>NativeFlow 内测通行证</span>
+            <span>Parlance 内测通行证</span>
           </div>
           <h2 className="text-xl font-bold font-serif">
             {mode === 'login' ? '登录您的内测账号' : '凭邀请码开启云端学习'}

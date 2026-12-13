@@ -1,11 +1,11 @@
 {
-  "name": "NativeFlow - 地道英语表达与智能造句",
-  "short_name": "NativeFlow",
+  "name": "Parlance - 地道英语表达与智能造句",
+  "short_name": "Parlance",
   "description": "输入英语表达自动生成地道卡片、AI智能造句批改与艾宾浩斯智能定时复习",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#1c1917",
-  "theme_color": "#f59e0b",
+  "theme_color": "#1c1917",
   "orientation": "portrait-primary",
   "icons": [
     {

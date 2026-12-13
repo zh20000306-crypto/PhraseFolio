@@ -58,13 +58,29 @@ import {
   buildTemplateWorkbookBuffer,
   parseImportedSpreadsheet,
 } from "./src/server/excelService.ts";
+import { getDbClient } from "./src/server/dbClient.ts";
 
 dotenv.config();
 
-ensureMvpTables();
-
 const app = express();
+app.disable("x-powered-by");
+app.set("trust proxy", true);
 app.use(express.json({ limit: "8mb" }));
+
+app.get("/healthz", async (_req: Request, res: Response) => {
+  try {
+    const db = getDbClient();
+    const ok = await db.ping();
+    if (!ok) {
+      return res.status(503).json({ ok: false, db: db.driverName });
+    }
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({ ok: true, db: db.driverName });
+  } catch (err) {
+    console.error("Health check failed:", err);
+    return res.status(503).json({ ok: false });
+  }
+});
 
 const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || "";
 if (!apiKey) {
@@ -119,6 +135,19 @@ function getVisitorId(req: Request): string | null {
     return headerVal.trim().slice(0, 80);
   }
   return null;
+}
+
+function getClientIp(req: Request): string {
+  const cfIp = req.headers["cf-connecting-ip"];
+  if (typeof cfIp === "string" && cfIp.trim()) {
+    return cfIp.trim().slice(0, 64);
+  }
+  const xff = req.headers["x-forwarded-for"];
+  if (typeof xff === "string" && xff.trim()) {
+    const first = xff.split(",")[0]?.trim();
+    if (first) return first.slice(0, 64);
+  }
+  return (req.ip || "unknown").slice(0, 64);
 }
 
 const SESSION_COOKIE_NAME = "nf_session";
@@ -212,34 +241,39 @@ function isCsrfSafeForCookieAuth(req: Request): boolean {
   return false;
 }
 
-function resolveUserAuth(req: Request): { userId: string | null; viaCookie: boolean } {
+async function resolveUserAuth(
+  req: Request
+): Promise<{ userId: string | null; viaCookie: boolean }> {
   const bearer = getBearerToken(req);
   if (bearer) {
-    const uid = verifyUserSessionToken(bearer);
+    const uid = await verifyUserSessionToken(bearer);
     if (uid) return { userId: uid, viaCookie: false };
   }
   const cookieToken = parseCookieValue(req, SESSION_COOKIE_NAME);
   if (cookieToken) {
-    const uid = verifyUserSessionToken(cookieToken);
+    const uid = await verifyUserSessionToken(cookieToken);
     if (uid) return { userId: uid, viaCookie: true };
   }
   return { userId: null, viaCookie: false };
 }
 
-function getOptionalUserId(req: Request): string | null {
-  return resolveUserAuth(req).userId;
+async function getOptionalUserId(req: Request): Promise<string | null> {
+  return (await resolveUserAuth(req)).userId;
 }
 
-function enforceAiQuotaOrRespond(req: Request, res: Response): {
+async function enforceAiQuotaOrRespond(
+  req: Request,
+  res: Response
+): Promise<{
   allowed: boolean;
   userId: string | null;
   visitorId: string | null;
   ip: string;
-} {
-  const userId = getOptionalUserId(req);
+}> {
+  const userId = await getOptionalUserId(req);
   const visitorId = getVisitorId(req);
-  const ip = req.ip || "unknown";
-  const check = checkCanConsumeAiQuota({ userId, visitorId, ip });
+  const ip = getClientIp(req);
+  const check = await checkCanConsumeAiQuota({ userId, visitorId, ip });
   if (!check.allowed) {
     res.status(429).json({
       error: check.error,
@@ -251,20 +285,24 @@ function enforceAiQuotaOrRespond(req: Request, res: Response): {
   return { allowed: true, userId, visitorId, ip };
 }
 
-const requireUser = (req: Request, res: Response, next: NextFunction) => {
-  const { userId, viaCookie } = resolveUserAuth(req);
-  if (!userId) {
-    return res.status(401).json({ error: "请先登录内测账号后再进行云端同步操作" });
+const requireUser = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { userId, viaCookie } = await resolveUserAuth(req);
+    if (!userId) {
+      return res.status(401).json({ error: "请先登录内测账号后再进行云端同步操作" });
+    }
+    if (
+      viaCookie &&
+      MUTATING_METHODS.has(req.method.toUpperCase()) &&
+      !isCsrfSafeForCookieAuth(req)
+    ) {
+      return res.status(403).json({ error: "请求来源校验失败，请刷新页面后重试" });
+    }
+    (req as any).userId = userId;
+    return next();
+  } catch (err) {
+    return next(err);
   }
-  if (
-    viaCookie &&
-    MUTATING_METHODS.has(req.method.toUpperCase()) &&
-    !isCsrfSafeForCookieAuth(req)
-  ) {
-    return res.status(403).json({ error: "请求来源校验失败，请刷新页面后重试" });
-  }
-  (req as any).userId = userId;
-  return next();
 };
 
 function extractTokenUsage(response: any) {
@@ -355,8 +393,8 @@ app.post("/api/analyze-expression", async (req: Request, res: Response) => {
       return res.status(400).json({ error: "Missing or invalid expression" });
     }
 
-    const userId = getOptionalUserId(req);
-    const ip = req.ip || "unknown";
+    const userId = await getOptionalUserId(req);
+    const ip = getClientIp(req);
     const promptVersion = "v10_zh_highlight";
     const normalizedExpr = expression.toLowerCase().trim().replace(/\s+/g, " ");
     const normalizedHint = (typeof contextHint === "string" ? contextHint : "")
@@ -377,7 +415,7 @@ app.post("/api/analyze-expression", async (req: Request, res: Response) => {
         cached.collocations.length > 0 &&
         cached.collocations[0]?.phrase
       ) {
-        recordAiRequestLog({
+        void recordAiRequestLog({
           endpoint: "analyze-expression",
           modelUsed: "memory-cache",
           cacheHit: true,
@@ -389,13 +427,13 @@ app.post("/api/analyze-expression", async (req: Request, res: Response) => {
         return res.json({
           ...cached,
           _cacheHit: true,
-          _quota: getQuotaStatus({ userId, visitorId, ip }),
+          _quota: await getQuotaStatus({ userId, visitorId, ip }),
         });
       }
     }
 
-    // Persistent cross-user SQLite dictionary cache (0 tokens & 0 quota deducted)
-    const globalCached = getGlobalCachedExpression(globalKey, promptVersion);
+    // Persistent cross-user dictionary cache (0 tokens & 0 quota deducted)
+    const globalCached = await getGlobalCachedExpression(globalKey, promptVersion);
     if (
       globalCached &&
       Array.isArray(globalCached.examples) &&
@@ -403,7 +441,7 @@ app.post("/api/analyze-expression", async (req: Request, res: Response) => {
       globalCached.examples[0]?.en
     ) {
       analysisCache.set(cacheKey, globalCached);
-      recordAiRequestLog({
+      void recordAiRequestLog({
         endpoint: "analyze-expression",
         modelUsed: "sqlite-global-cache",
         cacheHit: true,
@@ -415,11 +453,11 @@ app.post("/api/analyze-expression", async (req: Request, res: Response) => {
       return res.json({
         ...globalCached,
         _cacheHit: true,
-        _quota: getQuotaStatus({ userId, visitorId, ip }),
+        _quota: await getQuotaStatus({ userId, visitorId, ip }),
       });
     }
 
-    const quotaGate = enforceAiQuotaOrRespond(req, res);
+    const quotaGate = await enforceAiQuotaOrRespond(req, res);
     if (!quotaGate.allowed) return;
 
     const prompt = `Analyze this English expression: "${expression}".
@@ -530,17 +568,17 @@ Return comprehensive, high-impact native analysis in strictly structured JSON:
     }
 
     analysisCache.set(cacheKey, parsed);
-    saveGlobalCachedExpression(globalKey, promptVersion, parsed);
+    void saveGlobalCachedExpression(globalKey, promptVersion, parsed);
     if (!normalizedHint && typeof parsed.expression === "string") {
       const canonicalExpr = parsed.expression.toLowerCase().trim().replace(/\s+/g, " ");
       if (canonicalExpr && canonicalExpr !== normalizedExpr) {
         const canonicalGlobalKey = `${canonicalExpr}:::`;
         const canonicalCacheKey = `${promptVersion}_${canonicalExpr}_`;
         analysisCache.set(canonicalCacheKey, parsed);
-        saveGlobalCachedExpression(canonicalGlobalKey, promptVersion, parsed);
+        void saveGlobalCachedExpression(canonicalGlobalKey, promptVersion, parsed);
       }
     }
-    const updatedQuota = consumeAiQuota({
+    const updatedQuota = await consumeAiQuota({
       userId: quotaGate.userId,
       visitorId: quotaGate.visitorId,
       ip: quotaGate.ip,
@@ -860,8 +898,8 @@ app.post("/api/lookup-word", async (req: Request, res: Response) => {
       return res.json(wordLookupCache.get(cacheKey));
     }
 
-    // 2. Persistent cross-user SQLite cache (<1ms)
-    const persisted = getCachedWordLookup(cacheKey);
+    // 2. Persistent cross-user DB cache
+    const persisted = await getCachedWordLookup(cacheKey);
     if (persisted) {
       wordLookupCache.set(cacheKey, persisted);
       if (cleanTranslation && typeof persisted.zhHighlight === "string" && persisted.zhHighlight) {
@@ -977,7 +1015,7 @@ Keep every field ultra-concise for fast rendering:
         }
 
         wordLookupCache.set(cacheKey, parsed);
-        saveCachedWordLookup(cacheKey, cleanWord, parsed);
+        void saveCachedWordLookup(cacheKey, cleanWord, parsed);
         return { parsed, modelUsed, usage };
       })().finally(() => {
         inFlightWordLookup.delete(cacheKey);
@@ -1083,8 +1121,12 @@ Copy verbatim (1-10 chars, no trailing punctuation), or "" if none.`;
   }
 });
 
-// Persistent disk cache directory for natural TTS audio (MP3)
-const TTS_CACHE_DIR = path.resolve(process.cwd(), "data", "tts-cache");
+// Persistent disk cache directory for natural TTS audio (MP3) — uses writable /tmp in production Cloud Run
+const TTS_CACHE_DIR = process.env.TTS_CACHE_DIR
+  ? path.resolve(process.env.TTS_CACHE_DIR)
+  : process.env.NODE_ENV === "production"
+  ? path.resolve("/tmp", "nativeflow-tts-cache")
+  : path.resolve(process.cwd(), "data", "tts-cache");
 try {
   fs.mkdirSync(TTS_CACHE_DIR, { recursive: true });
 } catch {
@@ -1347,7 +1389,7 @@ app.post("/api/evaluate-sentence", async (req: Request, res: Response) => {
       return res.json(evaluationCache.get(cacheKey));
     }
 
-    const quotaGate = enforceAiQuotaOrRespond(req, res);
+    const quotaGate = await enforceAiQuotaOrRespond(req, res);
     if (!quotaGate.allowed) return;
 
     const hasScenarioTarget =
@@ -1560,7 +1602,7 @@ Return ONLY valid JSON matching the schema.`;
     };
 
     evaluationCache.set(cacheKey, safeResult);
-    const updatedQuota = consumeAiQuota({
+    const updatedQuota = await consumeAiQuota({
       userId: quotaGate.userId,
       visitorId: quotaGate.visitorId,
       ip: quotaGate.ip,
@@ -1637,25 +1679,36 @@ app.post("/api/telemetry/event", (req: Request, res: Response) => {
   }
 });
 
-const requireAdmin = (req: Request, res: Response, next: NextFunction) => {
-  const token = getBearerToken(req);
-  if (!verifyAdminSessionToken(token)) {
-    return res.status(401).json({ error: "管理员身份未认证或已过期，请重新验证" });
+const requireAdmin = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const token = getBearerToken(req);
+    if (!(await verifyAdminSessionToken(token))) {
+      return res.status(401).json({ error: "管理员身份未认证或已过期，请重新验证" });
+    }
+    return next();
+  } catch (err) {
+    return next(err);
   }
-  return next();
 };
 
-app.get("/api/admin/auth/status", (req: Request, res: Response) => {
-  const status = getAdminAuthStatus();
-  const authenticated = verifyAdminSessionToken(getBearerToken(req));
-  return res.json({
-    ...status,
-    authenticated,
-  });
+app.get("/api/admin/auth/status", async (req: Request, res: Response) => {
+  try {
+    const [status, authenticated] = await Promise.all([
+      getAdminAuthStatus(),
+      verifyAdminSessionToken(getBearerToken(req)),
+    ]);
+    return res.json({
+      ...status,
+      authenticated,
+    });
+  } catch (err) {
+    console.error("Failed to check admin auth status:", err);
+    return res.status(500).json({ error: "管理员状态查询失败" });
+  }
 });
 
-app.post("/api/admin/auth/setup", (req: Request, res: Response) => {
-  const clientIp = req.ip || "unknown";
+app.post("/api/admin/auth/setup", async (req: Request, res: Response) => {
+  const clientIp = getClientIp(req);
   const rateCheck = checkLoginRateLimit(clientIp);
   if (!rateCheck.allowed) {
     return res.status(429).json({
@@ -1663,20 +1716,25 @@ app.post("/api/admin/auth/setup", (req: Request, res: Response) => {
     });
   }
 
-  const passcode = typeof req.body?.passcode === "string" ? req.body.passcode : "";
-  const result = claimInitialAdminPasscode(passcode);
-  if (!result.ok) {
-    recordFailedLoginAttempt(clientIp);
-    return res.status(400).json({ error: result.error || "初始化失败" });
-  }
+  try {
+    const passcode = typeof req.body?.passcode === "string" ? req.body.passcode : "";
+    const result = await claimInitialAdminPasscode(passcode);
+    if (!result.ok) {
+      recordFailedLoginAttempt(clientIp);
+      return res.status(400).json({ error: result.error || "初始化失败" });
+    }
 
-  clearFailedLoginAttempts(clientIp);
-  const session = createAdminSession();
-  return res.json({ ok: true, token: session.token, expiresAt: session.expiresAt });
+    clearFailedLoginAttempts(clientIp);
+    const session = await createAdminSession();
+    return res.json({ ok: true, token: session.token, expiresAt: session.expiresAt });
+  } catch (err) {
+    console.error("Admin setup error:", err);
+    return res.status(500).json({ error: "初始化失败，请稍后重试" });
+  }
 });
 
-app.post("/api/admin/auth/login", (req: Request, res: Response) => {
-  const clientIp = req.ip || "unknown";
+app.post("/api/admin/auth/login", async (req: Request, res: Response) => {
+  const clientIp = getClientIp(req);
   const rateCheck = checkLoginRateLimit(clientIp);
   if (!rateCheck.allowed) {
     return res.status(429).json({
@@ -1684,29 +1742,38 @@ app.post("/api/admin/auth/login", (req: Request, res: Response) => {
     });
   }
 
-  const passcode = typeof req.body?.passcode === "string" ? req.body.passcode : "";
-  if (!verifyAdminPasscode(passcode)) {
-    recordFailedLoginAttempt(clientIp);
-    return res.status(401).json({ error: "管理员口令不正确" });
-  }
+  try {
+    const passcode = typeof req.body?.passcode === "string" ? req.body.passcode : "";
+    if (!(await verifyAdminPasscode(passcode))) {
+      recordFailedLoginAttempt(clientIp);
+      return res.status(401).json({ error: "管理员口令不正确" });
+    }
 
-  clearFailedLoginAttempts(clientIp);
-  const session = createAdminSession();
-  return res.json({ ok: true, token: session.token, expiresAt: session.expiresAt });
+    clearFailedLoginAttempts(clientIp);
+    const session = await createAdminSession();
+    return res.json({ ok: true, token: session.token, expiresAt: session.expiresAt });
+  } catch (err) {
+    console.error("Admin login error:", err);
+    return res.status(500).json({ error: "登录失败，请稍后重试" });
+  }
 });
 
-app.post("/api/admin/auth/logout", (req: Request, res: Response) => {
-  revokeAdminSessionToken(getBearerToken(req));
+app.post("/api/admin/auth/logout", async (req: Request, res: Response) => {
+  try {
+    await revokeAdminSessionToken(getBearerToken(req));
+  } catch {
+    // ignore revoke errors
+  }
   return res.json({ ok: true });
 });
 
 const VALID_RANGES = new Set<AnalyticsRange>(["today", "7d", "30d", "all"]);
 
-app.get("/api/admin/analytics/overview", requireAdmin, (req: Request, res: Response) => {
+app.get("/api/admin/analytics/overview", requireAdmin, async (req: Request, res: Response) => {
   try {
     const rawRange = String(req.query.range || "7d") as AnalyticsRange;
     const range: AnalyticsRange = VALID_RANGES.has(rawRange) ? rawRange : "7d";
-    const overview = getAnalyticsOverview(range);
+    const overview = await getAnalyticsOverview(range);
     return res.json(overview);
   } catch (err) {
     console.error("Failed to query analytics overview:", err);
@@ -1714,7 +1781,7 @@ app.get("/api/admin/analytics/overview", requireAdmin, (req: Request, res: Respo
   }
 });
 
-app.get("/api/admin/analytics/logs", requireAdmin, (req: Request, res: Response) => {
+app.get("/api/admin/analytics/logs", requireAdmin, async (req: Request, res: Response) => {
   try {
     const rawRange = String(req.query.range || "7d") as AnalyticsRange;
     const range: AnalyticsRange = VALID_RANGES.has(rawRange) ? rawRange : "7d";
@@ -1727,7 +1794,7 @@ app.get("/api/admin/analytics/logs", requireAdmin, (req: Request, res: Response)
       rawCache === "live" || rawCache === "cache" ? rawCache : "all";
     const limit = Number(req.query.limit) || 100;
 
-    const logs = getAiRequestLogs({
+    const logs = await getAiRequestLogs({
       range,
       endpoint,
       status,
@@ -1745,13 +1812,13 @@ app.get("/api/admin/analytics/logs", requireAdmin, (req: Request, res: Response)
 // MVP Closed-Beta Auth, Quota, Cloud Cards Sync & Admin Beta Management API
 // ============================================================================
 
-app.get("/api/auth/me", (req: Request, res: Response) => {
+app.get("/api/auth/me", async (req: Request, res: Response) => {
   try {
-    const userId = getOptionalUserId(req);
+    const userId = await getOptionalUserId(req);
     const visitorId = getVisitorId(req);
-    const ip = req.ip || "unknown";
-    const user = userId ? getUserById(userId) : null;
-    const quota = getQuotaStatus({ userId: user?.id || null, visitorId, ip });
+    const ip = getClientIp(req);
+    const user = userId ? await getUserById(userId) : null;
+    const quota = await getQuotaStatus({ userId: user?.id || null, visitorId, ip });
     return res.json({ user, quota });
   } catch (err) {
     console.error("Error in /api/auth/me:", err);
@@ -1759,8 +1826,8 @@ app.get("/api/auth/me", (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/auth/register", (req: Request, res: Response) => {
-  const clientIp = req.ip || "unknown";
+app.post("/api/auth/register", async (req: Request, res: Response) => {
+  const clientIp = getClientIp(req);
   const rate = checkAuthRateLimit(clientIp);
   if (!rate.allowed) {
     return res.status(429).json({
@@ -1770,7 +1837,7 @@ app.post("/api/auth/register", (req: Request, res: Response) => {
 
   try {
     const { email, name, password, avatar, inviteCode } = req.body || {};
-    const result = registerBetaUser({
+    const result = await registerBetaUser({
       email: typeof email === "string" ? email : "",
       name: typeof name === "string" ? name : "",
       password: typeof password === "string" ? password : "",
@@ -1785,7 +1852,7 @@ app.post("/api/auth/register", (req: Request, res: Response) => {
 
     clearAuthFailures(clientIp);
     setUserSessionCookie(req, res, result.token);
-    const quota = getQuotaStatus({ userId: result.user.id });
+    const quota = await getQuotaStatus({ userId: result.user.id });
     return res.status(201).json({
       token: result.token,
       user: result.user,
@@ -1797,8 +1864,8 @@ app.post("/api/auth/register", (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/auth/login", (req: Request, res: Response) => {
-  const clientIp = req.ip || "unknown";
+app.post("/api/auth/login", async (req: Request, res: Response) => {
+  const clientIp = getClientIp(req);
   const rate = checkAuthRateLimit(clientIp);
   if (!rate.allowed) {
     return res.status(429).json({
@@ -1808,7 +1875,7 @@ app.post("/api/auth/login", (req: Request, res: Response) => {
 
   try {
     const { email, password } = req.body || {};
-    const result = loginBetaUser({
+    const result = await loginBetaUser({
       email: typeof email === "string" ? email : "",
       password: typeof password === "string" ? password : "",
     });
@@ -1820,7 +1887,7 @@ app.post("/api/auth/login", (req: Request, res: Response) => {
 
     clearAuthFailures(clientIp);
     setUserSessionCookie(req, res, result.token);
-    const quota = getQuotaStatus({ userId: result.user.id });
+    const quota = await getQuotaStatus({ userId: result.user.id });
     return res.json({
       token: result.token,
       user: result.user,
@@ -1832,22 +1899,30 @@ app.post("/api/auth/login", (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/auth/logout", (req: Request, res: Response) => {
-  const { viaCookie } = resolveUserAuth(req);
-  if (viaCookie && !isCsrfSafeForCookieAuth(req)) {
-    return res.status(403).json({ error: "请求来源校验失败，请刷新页面后重试" });
+app.post("/api/auth/logout", async (req: Request, res: Response) => {
+  try {
+    const { viaCookie } = await resolveUserAuth(req);
+    if (viaCookie && !isCsrfSafeForCookieAuth(req)) {
+      return res.status(403).json({ error: "请求来源校验失败，请刷新页面后重试" });
+    }
+    await Promise.all([
+      revokeUserSessionToken(getBearerToken(req)),
+      revokeUserSessionToken(parseCookieValue(req, SESSION_COOKIE_NAME)),
+    ]);
+    clearUserSessionCookie(req, res);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("Error in /api/auth/logout:", err);
+    clearUserSessionCookie(req, res);
+    return res.json({ ok: true });
   }
-  revokeUserSessionToken(getBearerToken(req));
-  revokeUserSessionToken(parseCookieValue(req, SESSION_COOKIE_NAME));
-  clearUserSessionCookie(req, res);
-  return res.json({ ok: true });
 });
 
-app.post("/api/auth/checkin", requireUser, (req: Request, res: Response) => {
+app.post("/api/auth/checkin", requireUser, async (req: Request, res: Response) => {
   try {
     const userId = String((req as any).userId);
     const requestedDate = typeof req.body?.date === "string" ? req.body.date : undefined;
-    const result = recordUserStudyCheckIn(userId, requestedDate);
+    const result = await recordUserStudyCheckIn(userId, requestedDate);
     if (!result) {
       return res.status(404).json({ error: "用户不存在" });
     }
@@ -1858,11 +1933,11 @@ app.post("/api/auth/checkin", requireUser, (req: Request, res: Response) => {
   }
 });
 
-app.patch("/api/auth/profile", requireUser, (req: Request, res: Response) => {
+app.patch("/api/auth/profile", requireUser, async (req: Request, res: Response) => {
   try {
     const userId = String((req as any).userId);
     const { name, avatar, dailyGoal } = req.body || {};
-    const updated = updateBetaUserProfile(userId, {
+    const updated = await updateBetaUserProfile(userId, {
       name: typeof name === "string" ? name : undefined,
       avatar: typeof avatar === "string" ? avatar : undefined,
       dailyGoal: typeof dailyGoal === "number" ? dailyGoal : undefined,
@@ -1877,10 +1952,10 @@ app.patch("/api/auth/profile", requireUser, (req: Request, res: Response) => {
   }
 });
 
-app.get("/api/cards", requireUser, (req: Request, res: Response) => {
+app.get("/api/cards", requireUser, async (req: Request, res: Response) => {
   try {
     const userId = String((req as any).userId);
-    const cards = getUserCardsWithSentences(userId);
+    const cards = await getUserCardsWithSentences(userId);
     return res.json({ cards });
   } catch (err) {
     console.error("Error fetching cloud cards:", err);
@@ -1888,11 +1963,11 @@ app.get("/api/cards", requireUser, (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/cards/sync", requireUser, (req: Request, res: Response) => {
+app.post("/api/cards/sync", requireUser, async (req: Request, res: Response) => {
   try {
     const userId = String((req as any).userId);
     const { cards: localCards, streak, lastActiveDate } = req.body || {};
-    const result = syncLocalCardsToUser(
+    const result = await syncLocalCardsToUser(
       userId,
       Array.isArray(localCards) ? localCards : [],
       typeof streak === "number" ? streak : undefined,
@@ -1905,14 +1980,14 @@ app.post("/api/cards/sync", requireUser, (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/cards", requireUser, (req: Request, res: Response) => {
+app.post("/api/cards", requireUser, async (req: Request, res: Response) => {
   try {
     const userId = String((req as any).userId);
     const card = req.body?.card || req.body;
     if (!card || typeof card.id !== "string" || !card.id.trim()) {
       return res.status(400).json({ error: "Invalid card payload" });
     }
-    upsertUserCard(userId, card);
+    await upsertUserCard(userId, card);
     return res.status(201).json({ ok: true, id: card.id });
   } catch (err) {
     console.error("Error creating cloud card:", err);
@@ -1920,7 +1995,7 @@ app.post("/api/cards", requireUser, (req: Request, res: Response) => {
   }
 });
 
-app.patch("/api/cards/:cardId", requireUser, (req: Request, res: Response) => {
+app.patch("/api/cards/:cardId", requireUser, async (req: Request, res: Response) => {
   try {
     const userId = String((req as any).userId);
     const cardId = String(req.params.cardId || "").trim();
@@ -1928,7 +2003,7 @@ app.patch("/api/cards/:cardId", requireUser, (req: Request, res: Response) => {
     if (!cardId || !card || typeof card !== "object") {
       return res.status(400).json({ error: "Invalid card update payload" });
     }
-    upsertUserCard(userId, { ...card, id: cardId });
+    await upsertUserCard(userId, { ...card, id: cardId });
     return res.json({ ok: true });
   } catch (err) {
     console.error("Error updating cloud card:", err);
@@ -1936,14 +2011,14 @@ app.patch("/api/cards/:cardId", requireUser, (req: Request, res: Response) => {
   }
 });
 
-app.delete("/api/cards/:cardId", requireUser, (req: Request, res: Response) => {
+app.delete("/api/cards/:cardId", requireUser, async (req: Request, res: Response) => {
   try {
     const userId = String((req as any).userId);
     const cardId = String(req.params.cardId || "").trim();
     if (!cardId) {
       return res.status(400).json({ error: "Missing cardId" });
     }
-    const deleted = deleteUserCard(userId, cardId);
+    const deleted = await deleteUserCard(userId, cardId);
     return res.json({ ok: true, deleted });
   } catch (err) {
     console.error("Error deleting cloud card:", err);
@@ -1951,7 +2026,7 @@ app.delete("/api/cards/:cardId", requireUser, (req: Request, res: Response) => {
   }
 });
 
-app.put("/api/cards/:cardId/sentences", requireUser, (req: Request, res: Response) => {
+app.put("/api/cards/:cardId/sentences", requireUser, async (req: Request, res: Response) => {
   try {
     const userId = String((req as any).userId);
     const cardId = String(req.params.cardId || "").trim();
@@ -1959,7 +2034,7 @@ app.put("/api/cards/:cardId/sentences", requireUser, (req: Request, res: Respons
     if (!cardId || !record || typeof record.id !== "string" || !record.sentence) {
       return res.status(400).json({ error: "Invalid sentence record payload" });
     }
-    const { isNew } = upsertSentenceAttempt(userId, cardId, record);
+    const { isNew } = await upsertSentenceAttempt(userId, cardId, record);
     return res.json({ ok: true, isNew });
   } catch (err) {
     console.error("Error saving sentence attempt:", err);
@@ -1967,19 +2042,19 @@ app.put("/api/cards/:cardId/sentences", requireUser, (req: Request, res: Respons
   }
 });
 
-app.get("/api/admin/beta/overview", requireAdmin, (_req: Request, res: Response) => {
+app.get("/api/admin/beta/overview", requireAdmin, async (_req: Request, res: Response) => {
   try {
-    return res.json(getAdminBetaOverview());
+    return res.json(await getAdminBetaOverview());
   } catch (err) {
     console.error("Error loading admin beta overview:", err);
     return res.status(500).json({ error: "内测管理数据加载失败" });
   }
 });
 
-app.post("/api/admin/beta/invites", requireAdmin, (req: Request, res: Response) => {
+app.post("/api/admin/beta/invites", requireAdmin, async (req: Request, res: Response) => {
   try {
     const { code, maxUses, note } = req.body || {};
-    const result = createInviteCode({
+    const result = await createInviteCode({
       code: typeof code === "string" ? code : undefined,
       maxUses: typeof maxUses === "number" ? maxUses : Number(maxUses) || 20,
       note: typeof note === "string" ? note : "",
@@ -1994,11 +2069,11 @@ app.post("/api/admin/beta/invites", requireAdmin, (req: Request, res: Response) 
   }
 });
 
-app.patch("/api/admin/beta/invites/:code", requireAdmin, (req: Request, res: Response) => {
+app.patch("/api/admin/beta/invites/:code", requireAdmin, async (req: Request, res: Response) => {
   try {
     const code = String(req.params.code || "").trim();
     const { isActive, maxUses } = req.body || {};
-    const ok = updateInviteCode(code, {
+    const ok = await updateInviteCode(code, {
       isActive: typeof isActive === "boolean" ? isActive : undefined,
       maxUses: typeof maxUses === "number" ? maxUses : undefined,
     });
@@ -2130,7 +2205,7 @@ app.post("/api/enrich-expressions-batch", async (req: Request, res: Response) =>
           continue;
         }
 
-        const dbHit = getGlobalCachedExpression(globalKey, promptVersion);
+        const dbHit = await getGlobalCachedExpression(globalKey, promptVersion);
         if (dbHit && dbHit.chineseMeaning && dbHit.phoneticUs) {
           analysisCache.set(cacheKey, dbHit);
           resolvedMap.set(normalizedExpr, dbHit);
@@ -2398,7 +2473,7 @@ For EACH expression (keep exact input order, and set "inputExpression" to the ex
           const cacheKey = `${promptVersion}_${canonicalKey}_`;
           const globalKey = `${canonicalKey}:::`;
           analysisCache.set(cacheKey, baseEntry);
-          saveGlobalCachedExpression(globalKey, promptVersion, baseEntry);
+          void saveGlobalCachedExpression(globalKey, promptVersion, baseEntry);
         }
         generatedCount += 1;
       }
@@ -2473,6 +2548,8 @@ const isProd = process.env.NODE_ENV === "production";
 const port = process.env.PORT || 3000;
 
 async function startServer() {
+  await ensureMvpTables();
+
   if (!isProd) {
     const { createServer } = await import("vite");
     const vite = await createServer({
@@ -2481,15 +2558,34 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(path.resolve(process.cwd(), "dist")));
+    const distDir = path.resolve(process.cwd(), "dist");
+    app.use(
+      "/assets",
+      express.static(path.join(distDir, "assets"), {
+        maxAge: "365d",
+        immutable: true,
+      })
+    );
+    app.use(
+      express.static(distDir, {
+        index: false,
+        maxAge: "1h",
+      })
+    );
     app.get("*", (_req, res) => {
-      res.sendFile(path.resolve(process.cwd(), "dist", "index.html"));
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.sendFile(path.join(distDir, "index.html"));
     });
   }
 
-  app.listen(Number(port), '0.0.0.0', () => {
-    console.log(`NativeFlow server running on port ${port} (0.0.0.0)`);
+  app.listen(Number(port), "0.0.0.0", () => {
+    console.log(
+      `NativeFlow server running on port ${port} (0.0.0.0) [db=${getDbClient().driverName}]`
+    );
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("Fatal server startup error:", err);
+  process.exit(1);
+});

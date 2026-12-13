@@ -18,7 +18,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { ExpressionCard } from '../types/card';
-import { isStarterCard } from '../data/starterCards';
+import { isStarterCard } from '../presets/starterCards';
 import { prefetchCardAudio, speakEnglish } from '../utils/audio';
 import { isDue } from '../utils/srs';
 import {
