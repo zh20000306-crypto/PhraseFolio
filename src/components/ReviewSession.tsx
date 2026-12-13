@@ -137,6 +137,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     return pool.slice(0, reviewGoals.liteDailyLimit).map((c) => c.id);
   });
   const [liteIndex, setLiteIndex] = useState(0);
+  const [liteRoundNonce, setLiteRoundNonce] = useState(0);
   const [completedInBatch, setCompletedInBatch] = useState(0);
   const [totalCompletedToday, setTotalCompletedToday] = useState(0);
   const [isBatchFinished, setIsBatchFinished] = useState(false);
@@ -347,6 +348,8 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     setActiveMode('daily_lite');
     setLiteQueueIds(nextQueue);
     setLiteIndex(0);
+    setLiteRoundNonce((prev) => prev + 1);
+    setPracticeMode(getRecommendedPracticeMode(cards.find((c) => c.id === priorityCardId)));
     setCompletedInBatch(0);
     setIsBatchFinished(false);
     onPriorityCardConsumed?.();
@@ -425,7 +428,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     setExampleIdx(0);
     setShowClue(true);
     setPracticeMode(getRecommendedPracticeMode(liteCard));
-  }, [liteCard?.id]);
+  }, [liteCard?.id, liteIndex, liteRoundNonce]);
 
   // Reset inline translation error / prompt audio indicator when switching example or stage
   useEffect(() => {
@@ -1113,14 +1116,17 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     const pool = remainingDue.length > 0 ? remainingDue : cards;
 
     const shuffled = [...pool].sort(() => 0.5 - Math.random());
+    const nextBatchCards = shuffled.slice(0, targetLimit);
     liteSessionIdRef.current = createTelemetrySessionId('lite');
     liteSessionStartedRef.current = false;
     liteExposedCardsRef.current.clear();
     liteRequeuedIdsRef.current.clear();
     setRequeuedNoticeIds([]);
     setMaxSessionCombo(0);
-    setLiteQueueIds(shuffled.slice(0, targetLimit).map((c) => c.id));
+    setLiteQueueIds(nextBatchCards.map((c) => c.id));
     setLiteIndex(0);
+    setLiteRoundNonce((prev) => prev + 1);
+    setPracticeMode(getRecommendedPracticeMode(nextBatchCards[0]));
     setCompletedInBatch(0);
     setIsBatchFinished(false);
   };
@@ -1424,14 +1430,17 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     if (liteChanged) {
       const due = getDueCards(cards);
       const pool = due.length > 0 ? due : cards;
+      const nextBatchCards = pool.slice(0, reviewGoals.liteDailyLimit);
       liteSessionIdRef.current = createTelemetrySessionId('lite');
       liteSessionStartedRef.current = false;
       liteExposedCardsRef.current.clear();
       liteRequeuedIdsRef.current.clear();
       setRequeuedNoticeIds([]);
       setMaxSessionCombo(0);
-      setLiteQueueIds(pool.slice(0, reviewGoals.liteDailyLimit).map((c) => c.id));
+      setLiteQueueIds(nextBatchCards.map((c) => c.id));
       setLiteIndex(0);
+      setLiteRoundNonce((prev) => prev + 1);
+      setPracticeMode(getRecommendedPracticeMode(nextBatchCards[0]));
       setCompletedInBatch(0);
       setIsBatchFinished(false);
     }
@@ -2433,6 +2442,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
         {practiceMode !== 'freewrite' ? (
           hasRealExamples && currentExample ? (
             <InteractivePracticeStage
+              key={`${liteCard.id}-${liteIndex}-${liteRoundNonce}-${practiceMode}`}
               mode={practiceMode}
               card={liteCard}
               example={currentExample}
