@@ -9,6 +9,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { DictionaryLookupResult } from '../types/card';
+import { isQuotaLimitError } from '../utils/api';
 import { prefetchEnglishAudio, speakEnglish } from '../utils/audio';
 import { getCachedWordLookup, lookupWordWithCache } from '../utils/wordLookup';
 
@@ -172,7 +173,9 @@ export const WordDictionaryPopover: React.FC<WordDictionaryPopoverProps> = ({
           word: cleanWord,
           lemma: cleanWord,
           phoneticUs: '',
-          contextualMeaning: '词典请求暂时繁忙，可直接听发音或点击收藏加入词库',
+          contextualMeaning: isQuotaLimitError(err)
+            ? err.message
+            : '词典请求暂时繁忙，可直接听发音或点击收藏加入词库',
           definitions: [],
         });
       })

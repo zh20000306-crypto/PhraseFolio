@@ -14,39 +14,99 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ className = 'w-9 h-9' }) =
       className={className}
     >
       <defs>
-        <linearGradient id="parlance-ink" x1="8" y1="6" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#292524" />
-          <stop offset="100%" stopColor="#171412" />
+        <linearGradient
+          id="lingonote-bg"
+          x1="8"
+          y1="4"
+          x2="56"
+          y2="60"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0%" stopColor="#2C2623" />
+          <stop offset="100%" stopColor="#161311" />
         </linearGradient>
-        <linearGradient id="parlance-dot" x1="36" y1="31" x2="45" y2="40" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#F97316" />
+        <linearGradient
+          id="lingonote-page"
+          x1="15"
+          y1="13"
+          x2="48"
+          y2="51"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0%" stopColor="#FFFDF9" />
+          <stop offset="100%" stopColor="#F5ECE0" />
+        </linearGradient>
+        <linearGradient
+          id="lingonote-ribbon"
+          x1="36"
+          y1="10"
+          x2="44"
+          y2="27"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0%" stopColor="#F59E0B" />
           <stop offset="100%" stopColor="#EA580C" />
         </linearGradient>
       </defs>
 
-      {/* Deep charcoal editorial seal */}
-      <rect width="64" height="64" rx="16" fill="url(#parlance-ink)" />
+      {/* Deep warm-espresso squircle seal */}
+      <rect width="64" height="64" rx="16" fill="url(#lingonote-bg)" />
       <rect
         x="1"
         y="1"
         width="62"
         height="62"
         rx="15"
-        stroke="#FFFFFF"
-        strokeOpacity="0.1"
+        stroke="#FFFDF9"
+        strokeOpacity="0.12"
         strokeWidth="1.5"
       />
 
-      {/* Crisp warm-ivory editorial speech emblem */}
-      <path
-        d="M21 16H43C46.866 16 50 19.134 50 23V36C50 39.866 46.866 43 43 43H26.4L18.2 48.6C17.15 49.32 15.72 48.57 15.72 47.3V42.3C14.64 40.92 14 39.18 14 37.3V23C14 19.134 17.134 16 21 16Z"
-        fill="#FFFDF9"
+      {/* Subtle stacked back card evoking accumulated expressions */}
+      <rect
+        x="21"
+        y="18"
+        width="30"
+        height="35"
+        rx="6"
+        fill="#E7D8C3"
+        fillOpacity="0.2"
       />
 
-      {/* Editorial phrase strokes + signature terracotta punctuation accent */}
-      <rect x="21.5" y="24.5" width="21" height="3.6" rx="1.8" fill="#1C1917" />
-      <rect x="21.5" y="31.8" width="12.5" height="3.6" rx="1.8" fill="#78716C" />
-      <circle cx="39.8" cy="33.6" r="3.4" fill="url(#parlance-dot)" />
+      {/* Main warm-ivory notebook sheet */}
+      <rect
+        x="14.5"
+        y="13"
+        width="33.5"
+        height="38"
+        rx="6"
+        fill="url(#lingonote-page)"
+      />
+
+      {/* Bound notebook left spine */}
+      <path
+        d="M20.5 13H20.5C17.1863 13 14.5 15.6863 14.5 19V45C14.5 48.3137 17.1863 51 20.5 51H20.5V13Z"
+        fill="#E8DAC6"
+      />
+      <line
+        x1="20.5"
+        y1="13"
+        x2="20.5"
+        y2="51"
+        stroke="#D8C6AC"
+        strokeWidth="1.2"
+      />
+
+      {/* Signature amber bookmark ribbon */}
+      <path
+        d="M35.5 10.5H43.5V26.2C43.5 26.85 42.74 27.2 42.24 26.78L39.5 24.45L36.76 26.78C36.26 27.2 35.5 26.85 35.5 26.2V10.5Z"
+        fill="url(#lingonote-ribbon)"
+      />
+
+      {/* Highlighted target idiom bar + editorial note strokes */}
+      <rect x="24" y="21.5" width="8.5" height="3.8" rx="1.9" fill="#D97706" />
+      <rect x="24" y="30.2" width="19" height="3.8" rx="1.9" fill="#1C1917" />
+      <rect x="24" y="38.4" width="13.5" height="3.6" rx="1.8" fill="#8C8277" />
     </svg>
   );
 };

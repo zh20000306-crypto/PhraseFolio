@@ -14,10 +14,12 @@ import {
   SlidersHorizontal,
   Coffee,
   ArrowLeft,
+  Gift,
 } from 'lucide-react';
 import { QuotaStatus, UserAccount } from '../types/user';
 import { ExpressionCard } from '../types/card';
 import { updateServerProfile, AVATAR_OPTIONS } from '../utils/auth';
+import { postJson } from '../utils/api';
 import { formatDate, getDueCards } from '../utils/srs';
 import {
   clampFlashLimit,
@@ -36,6 +38,7 @@ interface UserProfileMenuProps {
   reviewGoals: ReviewGoals;
   onUpdateReviewGoals: (nextGoals: ReviewGoals) => void;
   onOpenAuth: (mode?: 'login' | 'register') => void;
+  onOpenCreditPack?: (reason?: string) => void;
   onUserUpdated: (user: UserAccount) => void;
   onLogout: () => void;
 }
@@ -48,6 +51,7 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
   reviewGoals,
   onUpdateReviewGoals,
   onOpenAuth,
+  onOpenCreditPack,
   onUserUpdated,
   onLogout,
 }) => {
@@ -65,7 +69,44 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
   );
   const [draftLiteLimit, setDraftLiteLimit] = useState<number>(reviewGoals.liteDailyLimit);
   const [draftLiteText, setDraftLiteText] = useState<string>(String(reviewGoals.liteDailyLimit));
+  const [showRedeemBox, setShowRedeemBox] = useState(false);
+  const [redeemCodeInput, setRedeemCodeInput] = useState('');
+  const [redeeming, setRedeeming] = useState(false);
+  const [redeemFeedback, setRedeemFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const handleRedeemCredits = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = redeemCodeInput.trim().toUpperCase();
+    if (!trimmed) {
+      setRedeemFeedback({ type: 'error', message: '请输入额度兑换码' });
+      return;
+    }
+    setRedeeming(true);
+    setRedeemFeedback(null);
+    try {
+      const resp = await postJson<{
+        creditsAdded: number;
+        paidCredits: number;
+        message?: string;
+      }>('/api/redeem-credits', { code: trimmed });
+      setRedeemCodeInput('');
+      setRedeemFeedback({
+        type: 'success',
+        message: resp.message || `已成功到账 +${resp.creditsAdded} 次永久 AI 额度`,
+      });
+    } catch (err: any) {
+      setRedeemFeedback({
+        type: 'error',
+        message: err?.message || '兑换失败，请检查兑换码是否正确',
+      });
+    } finally {
+      setRedeeming(false);
+    }
+  };
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -375,7 +416,21 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
   const aiRemaining = quota?.mode === 'user' ? quota.remaining : 10;
   const aiLimit = quota?.mode === 'user' ? quota.limit : 10;
   const aiUsed = quota?.mode === 'user' ? quota.used : 0;
-  const aiRemainingPct = Math.min(100, Math.max(0, Math.round((aiRemaining / Math.max(1, aiLimit)) * 100)));
+  const paidCredits = quota?.mode === 'user' ? quota.paidCredits || 0 : user.paidAiCredits || 0;
+  const trialActive = quota?.mode === 'user' ? Boolean(quota.trialActive) : false;
+  const trialDaysLeft = quota?.mode === 'user' ? quota.trialDaysLeft || 0 : 0;
+  const batchRemaining = quota?.mode === 'user' ? quota.batchRemaining ?? 0 : 0;
+  const batchLimit = quota?.mode === 'user' ? quota.batchLimit ?? 0 : 0;
+  const voiceRemaining = quota?.mode === 'user' ? quota.voiceRemaining ?? 0 : 0;
+  const voiceLimit = quota?.mode === 'user' ? quota.voiceLimit ?? 0 : 0;
+  const assistRemaining = quota?.mode === 'user' ? quota.assistRemaining ?? 0 : 0;
+  const assistLimit = quota?.mode === 'user' ? quota.assistLimit ?? 0 : 0;
+  const aiRemainingPct =
+    aiLimit > 0
+      ? Math.min(100, Math.max(0, Math.round((aiRemaining / Math.max(1, aiLimit)) * 100)))
+      : paidCredits > 0
+      ? 100
+      : 0;
 
   return (
     <div className="relative" ref={menuRef}>
@@ -393,7 +448,11 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
             {user.name}
           </div>
           <div className="text-[10px] text-stone-400 font-mono tabular-nums flex items-center space-x-1 whitespace-nowrap">
-            <span>AI {aiRemaining}/{aiLimit}</span>
+            <span>
+              {aiLimit > 0
+                ? `AI ${aiRemaining}/${aiLimit}${paidCredits > 0 ? `+${paidCredits}` : ''}`
+                : `额度包 ${paidCredits}次`}
+            </span>
             <span>·</span>
             <span>{cards.length}词</span>
           </div>
@@ -446,32 +505,115 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
                 </button>
               </div>
 
-              {/* Daily AI Quota Meter */}
-              <div className="my-3 p-3 rounded-xl bg-[#FAF6F0] dark:bg-stone-800/60 border border-[#EAE2D6] dark:border-stone-700 space-y-1.5">
+              {/* Daily AI Quota Meter + Paid Credit Pack + Trial Week */}
+              <div className="my-3 p-3 rounded-xl bg-[#FAF6F0] dark:bg-stone-800/60 border border-[#EAE2D6] dark:border-stone-700 space-y-2">
                 <div className="flex items-center justify-between text-xs font-semibold text-stone-700 dark:text-stone-200">
                   <span className="flex items-center space-x-1">
                     <Zap className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                    <span>今日实时 AI 额度</span>
+                    <span>{trialActive ? '首周免费主 AI 额度' : 'AI 额度状态'}</span>
                   </span>
                   <span className="font-mono tabular-nums text-amber-800 dark:text-amber-300">
-                    剩余 {aiRemaining} / {aiLimit} 次
+                    {trialActive ? `剩余 ${aiRemaining} / ${aiLimit} 次` : `额度包 ${paidCredits} 次`}
                   </span>
                 </div>
                 <div className="w-full h-1.5 rounded-sm bg-[#EFE8DC] dark:bg-stone-700 overflow-hidden">
                   <div
                     className={`h-full transition-all duration-300 ${
-                      aiRemaining === 0
+                      (trialActive ? aiRemaining : paidCredits) === 0
                         ? 'bg-rose-500'
-                        : aiRemaining <= 1
+                        : trialActive && aiRemaining <= 1
                         ? 'bg-amber-500'
                         : 'bg-emerald-600'
                     }`}
                     style={{ width: `${aiRemainingPct}%` }}
                   />
                 </div>
-                <div className="text-[10px] text-stone-400 flex items-center justify-between">
-                  <span>已用 {aiUsed} 次 · 命中共享词典缓存不扣额度</span>
+                <div className="text-[10px] text-stone-500 dark:text-stone-400 space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span>
+                      {trialActive
+                        ? `今日已用 ${aiUsed} 次 · 命中共享缓存永久免费`
+                        : '7 天免费体验已结束 · 基础复习与缓存命中永久免费'}
+                    </span>
+                  </div>
+                  {trialActive ? (
+                    <div className="pt-1 border-t border-[#EAE2D6]/70 dark:border-stone-700/70 text-emerald-700 dark:text-emerald-400 font-medium font-mono tabular-nums leading-relaxed">
+                      首周剩{trialDaysLeft}天 · 批量 {batchRemaining}/{batchLimit} · 语音 {voiceRemaining}/{voiceLimit} · 划词 {assistRemaining}/{assistLimit}
+                    </div>
+                  ) : (
+                    <div className="pt-1 border-t border-[#EAE2D6]/70 dark:border-stone-700/70 text-emerald-700 dark:text-emerald-400 font-medium font-mono tabular-nums leading-relaxed">
+                      每日免费划词/对齐 {assistRemaining}/{assistLimit} 次（超额自动扣额度包）
+                    </div>
+                  )}
                 </div>
+
+                {/* Permanent Paid Credits Balance + Plan Modal & Quick Redeem */}
+                <div className="pt-1.5 border-t border-[#EAE2D6]/80 dark:border-stone-700/80 flex items-center justify-between gap-2">
+                  <div className="flex items-center space-x-1.5 text-[11px]">
+                    <Gift className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span className="text-stone-600 dark:text-stone-300">永久额度包</span>
+                    <span className="font-mono font-bold tabular-nums text-stone-900 dark:text-stone-100">
+                      {paidCredits} 次
+                    </span>
+                  </div>
+                  <div className="flex items-center space-x-1.5 shrink-0">
+                    {onOpenCreditPack && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsOpen(false);
+                          onOpenCreditPack();
+                        }}
+                        className="px-2 py-0.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        获取额度包
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowRedeemBox((prev) => !prev);
+                        setRedeemFeedback(null);
+                      }}
+                      className="px-2 py-0.5 rounded-md bg-[#F3ECE1] dark:bg-stone-700 hover:bg-[#F6EBDA] dark:hover:bg-stone-600 text-[#8A4B0F] dark:text-amber-300 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {showRedeemBox ? '收起' : '兑换码'}
+                    </button>
+                  </div>
+                </div>
+
+                {showRedeemBox && (
+                  <form onSubmit={handleRedeemCredits} className="pt-1 space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={redeemCodeInput}
+                        onChange={(e) => setRedeemCodeInput(e.target.value.toUpperCase())}
+                        placeholder="输入买断额度兑换码"
+                        className="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-[#EAE2D6] dark:border-stone-600 bg-[#FFFEFA] dark:bg-stone-900 text-xs font-mono uppercase text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-amber-600"
+                        disabled={redeeming}
+                      />
+                      <button
+                        type="submit"
+                        disabled={redeeming || !redeemCodeInput.trim()}
+                        className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {redeeming ? '兑换中' : '兑换'}
+                      </button>
+                    </div>
+                    {redeemFeedback && (
+                      <div
+                        className={`text-[10px] leading-snug ${
+                          redeemFeedback.type === 'success'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {redeemFeedback.message}
+                      </div>
+                    )}
+                  </form>
+                )}
               </div>
 
               {/* Today's Goal Progress + Unified Daily Review Quantity Settings */}

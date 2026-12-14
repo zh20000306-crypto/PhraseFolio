@@ -18,6 +18,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { ExpressionCard } from '../types/card';
+import { QuotaStatus } from '../types/user';
 import { isStarterCard } from '../presets/starterCards';
 import { prefetchCardAudio, speakEnglish } from '../utils/audio';
 import { isDue } from '../utils/srs';
@@ -30,6 +31,7 @@ import { ImportCardsModal, ImportCardsResult } from './ImportCardsModal';
 
 interface CardsLibraryProps {
   cards: ExpressionCard[];
+  quota?: QuotaStatus | null;
   onSelectCard: (card: ExpressionCard) => void;
   onDeleteCard: (id: string) => void;
   onRemoveStarterCards?: () => ExpressionCard[];
@@ -37,10 +39,13 @@ interface CardsLibraryProps {
   onLoadStarterCards?: () => number;
   onImportCards: (result: ImportCardsResult) => void;
   onNavigateToAdd: () => void;
+  onOpenAuth?: (mode?: 'login' | 'register') => void;
+  onOpenCreditPack?: (reason?: string) => void;
 }
 
 export const CardsLibrary: React.FC<CardsLibraryProps> = ({
   cards,
+  quota = null,
   onSelectCard,
   onDeleteCard,
   onRemoveStarterCards,
@@ -48,6 +53,8 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
   onLoadStarterCards,
   onImportCards,
   onNavigateToAdd,
+  onOpenAuth,
+  onOpenCreditPack,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMode, setFilterMode] = useState<
@@ -820,9 +827,12 @@ export const CardsLibrary: React.FC<CardsLibraryProps> = ({
       <ImportCardsModal
         isOpen={isImportModalOpen}
         existingCards={cards}
+        quota={quota}
         onClose={() => setIsImportModalOpen(false)}
         onCompleteImport={handleCompleteImport}
         onOpenCardDetail={onSelectCard}
+        onOpenAuth={onOpenAuth}
+        onOpenCreditPack={onOpenCreditPack}
       />
     </div>
   );

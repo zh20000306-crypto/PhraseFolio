@@ -1,24 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <defs>
-    <linearGradient id="parlance-ink" x1="64" y1="48" x2="448" y2="480" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#292524" />
-      <stop offset="100%" stop-color="#171412" />
+    <linearGradient id="lingonote-bg" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2C2623" />
+      <stop offset="100%" stop-color="#161311" />
     </linearGradient>
-    <linearGradient id="parlance-dot" x1="288" y1="248" x2="360" y2="320" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F97316" />
+    <linearGradient id="lingonote-page" x1="120" y1="104" x2="384" y2="408" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFDF9" />
+      <stop offset="100%" stop-color="#F5ECE0" />
+    </linearGradient>
+    <linearGradient id="lingonote-ribbon" x1="288" y1="80" x2="352" y2="216" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B" />
       <stop offset="100%" stop-color="#EA580C" />
     </linearGradient>
   </defs>
 
-  <rect width="512" height="512" rx="128" fill="url(#parlance-ink)" />
-  <rect x="8" y="8" width="496" height="496" rx="120" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="12" />
+  <rect width="512" height="512" rx="128" fill="url(#lingonote-bg)" />
+  <rect x="8" y="8" width="496" height="496" rx="120" stroke="#FFFDF9" stroke-opacity="0.12" stroke-width="12" />
+
+  <rect x="168" y="144" width="240" height="280" rx="48" fill="#E7D8C3" fill-opacity="0.2" />
+
+  <rect x="116" y="104" width="268" height="304" rx="48" fill="url(#lingonote-page)" />
+
+  <path d="M164 104C137.49 104 116 125.49 116 152V360C116 386.51 137.49 408 164 408V104Z" fill="#E8DAC6" />
+  <line x1="164" y1="104" x2="164" y2="408" stroke="#D8C6AC" stroke-width="9.6" />
 
   <path
-    d="M168 128H344C374.93 128 400 153.07 400 184V288C400 318.93 374.93 344 344 344H211.2L145.6 388.8C137.2 394.56 125.76 388.56 125.76 378.4V338.4C117.12 327.36 112 313.44 112 298.4V184C112 153.07 137.07 128 168 128Z"
-    fill="#FFFDF9"
+    d="M284 84H348V209.6C348 214.8 341.92 217.6 337.92 214.24L316 195.6L294.08 214.24C290.08 217.6 284 214.8 284 209.6V84Z"
+    fill="url(#lingonote-ribbon)"
   />
 
-  <rect x="172" y="196" width="168" height="28.8" rx="14.4" fill="#1C1917" />
-  <rect x="172" y="254.4" width="100" height="28.8" rx="14.4" fill="#78716C" />
-  <circle cx="318.4" cy="268.8" r="27.2" fill="url(#parlance-dot)" />
+  <rect x="192" y="172" width="68" height="30.4" rx="15.2" fill="#D97706" />
+  <rect x="192" y="241.6" width="152" height="30.4" rx="15.2" fill="#1C1917" />
+  <rect x="192" y="307.2" width="108" height="28.8" rx="14.4" fill="#8C8277" />
 </svg>

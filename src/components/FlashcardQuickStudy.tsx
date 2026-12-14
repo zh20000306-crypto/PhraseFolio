@@ -21,6 +21,7 @@ import {
   ExpressionCard,
   ReviewGrade,
 } from '../types/card';
+import { QuotaStatus } from '../types/user';
 import { isQuotaLimitError, postJson } from '../utils/api';
 import { calculateNextReview } from '../utils/srs';
 import {
@@ -79,7 +80,9 @@ interface FlashcardQuickStudyProps {
   ) => Promise<CollectedVocabItem | void> | CollectedVocabItem | void;
   onUncollectExpression?: (expr: string) => Promise<void> | void;
   onUpdateCard?: (updated: ExpressionCard) => void;
+  quota?: QuotaStatus | null;
   onOpenAuth?: () => void;
+  onOpenCreditPack?: (reason?: string) => void;
   onCommitRecall: (grade: ReviewGrade) => void;
   onCommitQuiz: (result: { passedFirstTry: boolean }) => void;
   onCommitZhRecall: (grade: ReviewGrade) => void;
@@ -94,7 +97,9 @@ export const FlashcardQuickStudy: React.FC<FlashcardQuickStudyProps> = ({
   onCollectExpression,
   onUncollectExpression,
   onUpdateCard,
+  quota = null,
   onOpenAuth,
+  onOpenCreditPack,
   onCommitRecall,
   onCommitQuiz,
   onCommitZhRecall,
@@ -389,7 +394,12 @@ export const FlashcardQuickStudy: React.FC<FlashcardQuickStudyProps> = ({
     } catch (err: any) {
       if (isQuotaLimitError(err)) {
         setEnrichQuotaBlocked(true);
-        setEnrichError(err?.message || '今日 AI 补全次数已用完，可登录获取更多额度或先点「下一张」。');
+        setEnrichError(
+          err?.message ||
+            (quota?.mode === 'user'
+              ? '当前未缓存词 AI 补全额度已用完，可兑换永久额度包或先点「下一张」。'
+              : '今日 AI 补全次数已用完，可登录解锁首周额度或先点「下一张」。')
+        );
       } else {
         setEnrichError(err?.message || 'AI 补全暂时不可用，请稍后重试或先点「下一张」。');
       }
@@ -893,20 +903,34 @@ export const FlashcardQuickStudy: React.FC<FlashcardQuickStudyProps> = ({
                           <span>{isEnrichingCard ? '正在补全释义与例句...' : '一键补全释义与例句'}</span>
                         </button>
 
-                        {enrichQuotaBlocked && onOpenAuth && (
+                        {enrichQuotaBlocked && quota?.mode === 'user' && onOpenCreditPack ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenCreditPack(enrichError || undefined)}
+                            className="inline-flex items-center px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-800 bg-[#FFFEFA] dark:bg-stone-900 text-amber-800 dark:text-amber-300 text-xs font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            兑换 / 获取额度包
+                          </button>
+                        ) : enrichQuotaBlocked && (!quota || quota.mode === 'guest') && onOpenAuth ? (
                           <button
                             type="button"
                             onClick={onOpenAuth}
-                            className="inline-flex items-center px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-800 bg-[#FFFEFA] dark:bg-stone-900 text-amber-800 dark:text-amber-300 text-xs font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors cursor-pointer"
+                            className="inline-flex items-center px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-800 bg-[#FFFEFA] dark:bg-stone-900 text-amber-800 dark:text-amber-300 text-xs font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors cursor-pointer whitespace-nowrap"
                           >
                             登录获取更多额度
                           </button>
-                        )}
+                        ) : null}
                       </div>
                     )}
 
                     {enrichError && (
-                      <div className="flex items-start gap-1.5 text-xs text-rose-700 dark:text-rose-300 bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 px-3 py-2 rounded-xl">
+                      <div
+                        className={`flex items-start gap-1.5 text-xs px-3 py-2 rounded-xl border ${
+                          enrichQuotaBlocked
+                            ? 'text-amber-950 dark:text-amber-200 bg-[#FAF6F0] dark:bg-amber-950/30 border-amber-300/80 dark:border-amber-800/60'
+                            : 'text-rose-700 dark:text-rose-300 bg-rose-50/80 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60'
+                        }`}
+                      >
                         <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                         <span>{enrichError}</span>
                       </div>

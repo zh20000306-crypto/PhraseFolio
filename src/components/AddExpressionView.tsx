@@ -36,6 +36,7 @@ interface AddExpressionViewProps {
   onOpenExistingCard?: (card: ExpressionCard) => void;
   onPracticeCard?: (cardId: string) => void;
   onOpenAuth?: (mode?: 'login' | 'register') => void;
+  onOpenCreditPack?: (reason?: string) => void;
 }
 
 const QUICK_PRESETS = [
@@ -61,6 +62,7 @@ export const AddExpressionView: React.FC<AddExpressionViewProps> = ({
   onOpenExistingCard,
   onPracticeCard,
   onOpenAuth,
+  onOpenCreditPack,
 }) => {
   const [inputExpression, setInputExpression] = useState('');
   const [contextHint, setContextHint] = useState('');
@@ -272,7 +274,11 @@ export const AddExpressionView: React.FC<AddExpressionViewProps> = ({
               <span className="text-[11px] font-mono tabular-nums text-stone-400">
                 {quota.mode === 'guest'
                   ? `游客体验剩余 ${quota.remaining}/${quota.limit} 次 · 命中共享缓存免费`
-                  : `今日实时 AI 剩余 ${quota.remaining}/${quota.limit} 次 · 命中共享缓存免费`}
+                  : quota.limit > 0
+                  ? `首周今日 AI 剩余 ${quota.remaining}/${quota.limit} 次${
+                      (quota.paidCredits || 0) > 0 ? ` · 额度包 +${quota.paidCredits}` : ''
+                    } · 命中共享缓存免费`
+                  : `永久额度包剩余 ${quota.paidCredits || 0} 次 · 命中共享缓存免费`}
               </span>
             )}
           </div>
@@ -358,17 +364,19 @@ export const AddExpressionView: React.FC<AddExpressionViewProps> = ({
         )}
 
         {/* Quota Exhausted Gentle Banner */}
-        {quota && quota.remaining === 0 && (
+        {quota && quota.remaining + (quota.paidCredits || 0) === 0 && (
           <div className="p-3 rounded-xl bg-[#FAF6F0] dark:bg-stone-800/60 border border-[#EAE2D6] dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center space-x-1.5">
               <Zap className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>
                 {quota.mode === 'guest'
-                  ? `${quota.limit} 次游客实时 AI 体验已用完（命中公共词库缓存仍免费不扣次数），注册内测账号可解锁每日 10 次额度。`
-                  : `今日 ${quota.limit} 次实时 AI 额度已用完（命中公共词库缓存仍可免费解析不扣次数，明日自动刷新）。`}
+                  ? `${quota.limit} 次游客实时 AI 体验已用完（命中公共词库缓存仍免费不扣次数），注册内测账号可享首周每日 10 次免费额度。`
+                  : quota.limit > 0
+                  ? `首周今日 ${quota.limit} 次免费 AI 额度已用完（命中公共词库缓存仍免费），可等明日刷新或在右上角头像中兑换永久额度包。`
+                  : `7 天免费体验期已结束，当前永久额度包余额为 0（命中公共词库缓存仍永久免费），请在右上角头像中兑换额度包。`}
               </span>
             </div>
-            {quota.mode === 'guest' && onOpenAuth && (
+            {quota.mode === 'guest' && onOpenAuth ? (
               <button
                 type="button"
                 onClick={() => onOpenAuth('register')}
@@ -376,7 +384,21 @@ export const AddExpressionView: React.FC<AddExpressionViewProps> = ({
               >
                 邀请码注册
               </button>
-            )}
+            ) : quota.mode === 'user' && onOpenCreditPack ? (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenCreditPack(
+                    quota.limit > 0
+                      ? `首周今日 ${quota.limit} 次免费 AI 额度已用完（命中公共词库缓存仍免费），兑换永久额度包即可立即继续生成。`
+                      : '7 天免费体验期已结束，当前永久额度包余额为 0，兑换额度包即可继续实时 AI 生成。'
+                  )
+                }
+                className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px] shrink-0 cursor-pointer whitespace-nowrap"
+              >
+                兑换 / 获取额度包
+              </button>
+            ) : null}
           </div>
         )}
 

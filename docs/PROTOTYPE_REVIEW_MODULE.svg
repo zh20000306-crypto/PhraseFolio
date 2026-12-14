@@ -182,7 +182,7 @@
       </g>
       <text x="676" y="801" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">「跳过 · 稍后巩固」核心逻辑</text>
       <text x="676" y="820" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#334155" text-anchor="start">• 记为「未记住」：清空当前连击，熟练度回退到一阶重新巩固，并安排明天再次复习。</text>
-      <text x="676" y="838" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#334155" text-anchor="start">• 当轮巩固：把该词顺延到本轮末尾再练 1 次（总句数同步 +1 并标「稍后巩固重练」），每轮最多重练 1 次防卡死。</text>
+      <text x="676" y="838" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#334155" text-anchor="start">• 当轮巩固：后方仍有未练卡时顺延至队尾重练 1 次（每轮限 1 次）；若已是末卡或全库仅 1 卡，则直接标待巩固并结束本轮，避免原地重复。</text>
       <rect x="640" y="982" width="742" height="40" rx="9" ry="9" fill="#F0FDF4" stroke="#BBF7D0" stroke-width="1"/>
       <text x="652" y="1006" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="600" fill="#166534" text-anchor="start">📊 关注指标：一阶首次答对率、单句跳过率、各难度档位手动切换比例（检验题目难度是否顺手）</text>
     </g>
@@ -582,7 +582,7 @@
         <text x="2098" y="1495" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
       </g>
       <text x="2116" y="1495" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">语音说句子直接转文字（口语化输出）</text>
-      <text x="2116" y="1514" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#334155" text-anchor="start">• 支持直接开口说英文实时转文字，顺便练口语；麦克风未开或设备不支持时温和引导改打字。</text>
+      <text x="2116" y="1514" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#334155" text-anchor="start">• 采用通用麦克风录音 + 服务端 AI 语音转写（支持中英混说、单次上限 30 秒、不耗评测额度），跨浏览器稳定可用。</text>
       <rect x="2080" y="1530" width="742" height="48" rx="9" ry="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
       <g id="Pin_5">
         <circle cx="2098" cy="1547" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
@@ -596,7 +596,7 @@
         <text x="2098" y="1607" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">6</text>
       </g>
       <text x="2116" y="1607" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">零压力推进（不强制评测也可流转）</text>
-      <text x="2116" y="1626" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#334155" text-anchor="start">• 不想提交评测也可直接推进：点「稍显迟疑」安排队尾重练 1 次，点「已掌握」直接过关，尊重碎片时间。</text>
+      <text x="2116" y="1626" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#334155" text-anchor="start">• 不想提交评测也可直接推进：点「稍显迟疑」后方有卡时队尾重练 1 次（末卡直接结束），点「已掌握」直接过关。</text>
       <rect x="2080" y="1842" width="742" height="40" rx="9" ry="9" fill="#F0FDF4" stroke="#BBF7D0" stroke-width="1"/>
       <text x="2092" y="1866" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.5" font-weight="600" fill="#166534" text-anchor="start">📊 关注指标：造句题实际提交率（看到造句题后真正写下并提交的比例），直接反映输出门槛是否足够低</text>
     </g>
@@ -833,7 +833,7 @@
       </g>
       <text x="2116" y="2263" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">「手感正热 · 再来 N 句」防重复加练机制</text>
       <text x="2116" y="2282" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#334155" text-anchor="start">• 优先避开刚才练过的词，从今天还没复习的到期卡里随机抽下一批；如果今天到期卡全清完，再从全库随机抽题加练。</text>
-      <text x="2116" y="2300" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#334155" text-anchor="start">• 每轮加练独立重新计数，既不影响再次「跳过重练」，也让「首轮」和「加练轮」的完成统计互不混淆。</text>
+      <text x="2116" y="2300" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#334155" text-anchor="start">• 每轮加练独立重置作答状态，并按首张卡最新熟练度自动切回推荐复习模式（填空/拼句/造句），不滞留在上轮手选模式。</text>
       <rect x="2080" y="2316" width="742" height="48" rx="9" ry="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
       <g id="Pin_4">
         <circle cx="2098" cy="2333" r="11" fill="#7C3AED" stroke="#FFFFFF" stroke-width="2"/>
@@ -1088,7 +1088,7 @@
       <!-- Quota / offline escape -->
       <rect x="2974" y="1788" width="476" height="74" rx="11" ry="11" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
       <text x="2988" y="1809" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="700" fill="#92400E" text-anchor="start">⚡ AI 额度用完 / 语音不可用时的平滑降级：</text>
-      <text x="2988" y="1829" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#78350F" text-anchor="start">• 麦克风未授权或浏览器不支持语音听写 → 温和提示可直接打字，不弹刺眼报错。</text>
+      <text x="2988" y="1829" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#78350F" text-anchor="start">• 麦克风未授权或服务端语音转写繁忙 → 温和提示可直接打字，不阻断输入。</text>
       <text x="2988" y="1848" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.2" font-weight="400" fill="#78350F" text-anchor="start">• 额度归 0 → 引导注册/明日刷新，同时可免费切回填空、拼句、翻卡或直接点「已掌握」。</text>
 
             <g id="Pin_1">
@@ -1157,8 +1157,8 @@
         <text x="3538" y="1692" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">5</text>
       </g>
       <text x="3556" y="1692" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="start">辅助能力降级 · 灵感 / 语音 / 额度不可用</text>
-      <text x="3556" y="1715" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.3" font-weight="400" fill="#475569" text-anchor="start">触发：断网、麦克风未授权或 AI 评测额度归零。</text>
-      <text x="3556" y="1736" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.3" font-weight="500" fill="#1E293B" text-anchor="start">兜底：灵感切本地预设话题、语音引导改打字、额度耗尽提示可继续免费刷填空/拼句/翻卡，全程不中断。</text>
+      <text x="3556" y="1715" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.3" font-weight="400" fill="#475569" text-anchor="start">触发：断网、麦克风未授权、录音过短/转写服务繁忙，或 AI 评测额度归零。</text>
+      <text x="3556" y="1736" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.3" font-weight="500" fill="#1E293B" text-anchor="start">兜底：灵感切本地话题、语音走通用录音+服务端转写（失败温和切打字、不耗评测额度）、额度归零可免费刷填空/拼句/翻卡。</text>
 
       <rect x="3520" y="1772" width="742" height="106" rx="10" ry="10" fill="#F0FDF4" stroke="#BBF7D0" stroke-width="1"/>
       <text x="3532" y="1796" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12" font-weight="700" fill="#166534" text-anchor="start">✅ 源头治本 + 练习兜底双保险</text>
@@ -1814,10 +1814,10 @@
       <text x="1834" y="4068" font-family="Georgia, Songti SC, Noto Serif SC, serif" font-size="13.2" font-weight="700" fill="#292524" text-anchor="start">。”</text>
       <rect x="1536" y="4112" width="148" height="56" rx="10" ry="10" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.25"/>
       <text x="1610" y="4138" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.5" font-weight="700" fill="#9F1239" text-anchor="middle">还是忘了</text>
-      <text x="1610" y="4157" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="500" fill="#BE123C" text-anchor="middle">排回队尾再练</text>
+      <text x="1610" y="4157" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="500" fill="#BE123C" text-anchor="middle">排回队尾(限3次)</text>
       <rect x="1698" y="4112" width="148" height="56" rx="10" ry="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.25"/>
       <text x="1772" y="4138" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.5" font-weight="700" fill="#92400E" text-anchor="middle">有点模糊</text>
-      <text x="1772" y="4157" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="500" fill="#B45309" text-anchor="middle">排回队尾再练</text>
+      <text x="1772" y="4157" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="500" fill="#B45309" text-anchor="middle">排回队尾(限3次)</text>
       <rect x="1860" y="4112" width="148" height="56" rx="10" ry="10" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1.25"/>
       <text x="1934" y="4138" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.5" font-weight="700" fill="#065F46" text-anchor="middle">想起来了</text>
       <text x="1934" y="4157" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10" font-weight="600" fill="#047857" text-anchor="middle">计入本轮掌握 ✓</text>
@@ -1877,16 +1877,16 @@
         <text x="2098" y="4076" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
       </g>
       <text x="2116" y="4076" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">掌握达标门槛：想起来了才真正通关</text>
-      <text x="2116" y="4098" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">判定：只有点了「想起来了」并核对无误，顶部「已掌握」才会 +1；仍选「还是忘了/模糊」</text>
-      <text x="2116" y="4118" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">则会重新排回队尾，直到用户真正独立想起来为止。</text>
+      <text x="2116" y="4098" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">判定：只有点了「想起来了」并核对无误，顶部「已掌握」才 +1；仍选「忘了/模糊」则排回队尾，最多巩固 3 次。</text>
+      <text x="2116" y="4118" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">防卡死兜底：第 3 次仍未想起则自动放行推进进度、记入明日重点优先复习，不再原地无限循环。</text>
       <rect x="2080" y="4162" width="742" height="96" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
       <g id="Pin_3">
         <circle cx="2098" cy="4182" r="11" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
         <text x="2098" y="4186" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
       </g>
       <text x="2116" y="4186" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">通关成就感与数据反馈</text>
-      <text x="2116" y="4208" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">结算：全组掌握清零时播放轻快通关音效，亮出「本轮已掌握 / 连续打卡 / 总卡片量」三项成果。</text>
-      <text x="2116" y="4228" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">心流：让每一次 3 分钟的碎片刷词都有清晰的收尾仪式感。</text>
+      <text x="2116" y="4208" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">结算：播通关音效并展示「本轮已掌握 / 连续打卡 / 总卡片量」；若有词触达 3 次上限，温和提示已转入明日重点复习。</text>
+      <text x="2116" y="4228" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">心流：既守住掌握标准，又避免单张难词拖垮整组进度，让每次碎片刷词都有清晰收尾。</text>
       <rect x="2080" y="4272" width="742" height="96" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
       <g id="Pin_4">
         <circle cx="2098" cy="4292" r="11" fill="#D97706" stroke="#FFFFFF" stroke-width="2"/>
@@ -1935,8 +1935,8 @@
       <rect x="2974" y="4162" width="226" height="24" rx="7" ry="7" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
       <text x="3087" y="4178" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="700" fill="#92400E" text-anchor="middle">兜底 2：巩固队列节奏与防卡死</text>
       <rect x="2974" y="4198" width="476" height="66" rx="10" ry="10" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
-      <text x="2986" y="4220" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="700" fill="#1C1917" text-anchor="start">① 四选一最多补测 1 次</text>
-      <text x="2986" y="4242" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#57534E" text-anchor="start">第 1 次选错重考 1 遍；第 2 遍无论对错都推进至 2/2，绝不无限卡死。</text>
+      <text x="2986" y="4220" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="700" fill="#1C1917" text-anchor="start">① 双重防死循环（四选一限 2 次 · 看中想英限 3 次）</text>
+      <text x="2986" y="4242" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#57534E" text-anchor="start">四选一错 1 次重测即进 2/2；看中想英满 3 次仍忘则自动放行并记明日重点。</text>
       <rect x="2974" y="4276" width="476" height="68" rx="10" ry="10" fill="#FAF6F0" stroke="#EAE2D6" stroke-width="1"/>
       <text x="2986" y="4298" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="700" fill="#1C1917" text-anchor="start">② 每日每组数量自由切换（10 / 15 / 25 / 全库）</text>
       <text x="2986" y="4320" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="10.5" font-weight="400" fill="#57534E" text-anchor="start">顶部可随时改本轮目标张数，改动后立即按新上限重建本组队列。</text>
@@ -1977,9 +1977,9 @@
         <text x="3538" y="4090" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
       </g>
       <text x="3556" y="4090" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="12.2" font-weight="700" fill="#0F172A" text-anchor="start">巩固防死循环 &amp; 错词间隔排布</text>
-      <text x="3556" y="4112" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：某张生词反复选错，或全组只剩最后 1 张错词。</text>
-      <text x="3556" y="4132" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兜底：所有待巩固项一律排在队尾与其他错词错开；四选一答错最多重测 1 次即进第 2 步。</text>
-      <text x="3556" y="4152" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">体验：既有足够记忆强度，又不会让用户陷在四选一里出不来。</text>
+      <text x="3556" y="4112" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="400" fill="#475569" text-anchor="start">触发：某张难点生词在四选一反复选错，或在看中想英阶段反复点「还是忘了/有点模糊」。</text>
+      <text x="3556" y="4132" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">兜底：四选一最多重测 1 次（共 2 遍）即进看中想英；看中想英最多巩固 3 次，第 3 次仍忘/模糊自动放行转入明日重点。</text>
+      <text x="3556" y="4152" font-family="PingFang SC, Microsoft YaHei, Inter, Helvetica Neue, sans-serif" font-size="11.2" font-weight="500" fill="#1E293B" text-anchor="start">体验：既有足够记忆强度，又彻底杜绝单个难点词无限死循环，结算页明确告知转入明日重点的词数。</text>
       <rect x="3520" y="4190" width="742" height="110" rx="10" ry="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
       <g id="Pin_3">
         <circle cx="3538" cy="4210" r="11" fill="#4F46E5" stroke="#FFFFFF" stroke-width="2"/>

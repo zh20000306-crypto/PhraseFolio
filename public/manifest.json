@@ -1,6 +1,6 @@
 {
-  "name": "Parlance - 地道英语表达与智能造句",
-  "short_name": "Parlance",
+  "name": "LingoNote - 地道英语表达语料本与智能复习",
+  "short_name": "LingoNote",
   "description": "输入英语表达自动生成地道卡片、AI智能造句批改与艾宾浩斯智能定时复习",
   "start_url": "/",
   "display": "standalone",

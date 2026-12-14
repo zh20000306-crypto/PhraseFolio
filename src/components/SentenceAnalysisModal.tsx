@@ -14,6 +14,7 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { SentenceAnalysisResult, WordTokenAnalysis } from '../types/card';
+import { isQuotaLimitError, postJson } from '../utils/api';
 import { prefetchEnglishAudio, speakEnglish } from '../utils/audio';
 import { tokenizeSentenceInstant } from '../utils/sentenceTokenizer';
 
@@ -66,32 +67,30 @@ export const SentenceAnalysisModal: React.FC<SentenceAnalysisModalProps> = ({
     let isMounted = true;
     setLoading(true);
 
-    fetch('/api/analyze-sentence-words', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sentence,
-        expression: expression || undefined,
-        translationHint: translation || undefined,
-      }),
+    postJson<SentenceAnalysisResult>('/api/analyze-sentence-words', {
+      sentence,
+      expression: expression || undefined,
+      translationHint: translation || undefined,
     })
-      .then((res) => {
-        if (!res.ok) throw new Error('解析服务繁忙，已显示基础词汇音标与发音');
-        return res.json();
-      })
-      .then((data: SentenceAnalysisResult) => {
+      .then((data) => {
         if (!isMounted) return;
         setAnalysis(data);
         if (data.tokens && data.tokens.length > 0) {
           // Select first non-trivial or target word by default
-          const firstMeaningful = data.tokens.find((t) => !t.isTarget && t.meaning && t.meaning.length > 2) || data.tokens[0];
+          const firstMeaningful =
+            data.tokens.find((t) => !t.isTarget && t.meaning && t.meaning.length > 2) ||
+            data.tokens[0];
           setSelectedWord(firstMeaningful || null);
         }
       })
       .catch((err) => {
         if (!isMounted) return;
         console.warn('Sentence analysis fallback:', err);
-        setErrorMsg('AI 深度解析请求稍缓，您仍可随时点击任意单词听原音与查看音标。');
+        setErrorMsg(
+          isQuotaLimitError(err) && err?.message
+            ? err.message
+            : 'AI 深度解析请求稍缓，您仍可随时点击任意单词听原音与查看音标。'
+        );
       })
       .finally(() => {
         if (isMounted) setLoading(false);

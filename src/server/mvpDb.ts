@@ -3,7 +3,13 @@ import { getDb } from "./telemetryDb.ts";
 import type { DbClient } from "./dbClient.ts";
 
 export const GUEST_TRIAL_LIMIT = 3;
+export const GUEST_ASSIST_LIMIT = 5;
 export const USER_DAILY_AI_LIMIT = 10;
+export const USER_TRIAL_DAYS = 7;
+export const USER_TRIAL_DAILY_BATCH_LIMIT = 10;
+export const USER_TRIAL_DAILY_VOICE_LIMIT = 10;
+export const USER_TRIAL_DAILY_ASSIST_LIMIT = 20;
+export const USER_DAILY_ASSIST_LIMIT = 10;
 export const DEFAULT_SEED_INVITE_CODE = "NATIVEFLOW-BETA";
 
 export interface ServerUserProfile {
@@ -15,6 +21,7 @@ export interface ServerUserProfile {
   streak: number;
   lastActiveDate: string | null;
   inviteCodeUsed: string | null;
+  paidAiCredits: number;
   createdAt: string;
 }
 
@@ -24,6 +31,18 @@ export interface QuotaStatus {
   limit: number;
   remaining: number;
   resetLabel: string;
+  trialActive: boolean;
+  trialDaysLeft: number;
+  paidCredits: number;
+  batchUsed: number;
+  batchLimit: number;
+  batchRemaining: number;
+  voiceUsed: number;
+  voiceLimit: number;
+  voiceRemaining: number;
+  assistUsed: number;
+  assistLimit: number;
+  assistRemaining: number;
 }
 
 let mvpTablesInitPromise: Promise<DbClient> | null = null;
@@ -141,7 +160,60 @@ export async function ensureMvpTables(): Promise<DbClient> {
 
       CREATE INDEX IF NOT EXISTS idx_word_lookup_word_key
         ON word_lookup_cache(word_key);
+
+      CREATE TABLE IF NOT EXISTS global_scenarios_cache (
+        cache_key TEXT PRIMARY KEY,
+        expression TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        hit_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS global_sentence_words_cache (
+        cache_key TEXT PRIMARY KEY,
+        sentence_preview TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        hit_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS global_align_highlight_cache (
+        cache_key TEXT PRIMARY KEY,
+        zh_highlight TEXT NOT NULL,
+        hit_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS credit_codes (
+        code TEXT PRIMARY KEY,
+        credits INTEGER NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        max_uses INTEGER NOT NULL DEFAULT 1,
+        used_count INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS credit_code_redemptions (
+        code TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        credits_granted INTEGER NOT NULL,
+        redeemed_at TEXT NOT NULL,
+        PRIMARY KEY (code, user_id)
+      );
     `);
+
+    // Safe migration for existing databases: add paid_ai_credits column on users if absent
+    try {
+      await db.execute(
+        "ALTER TABLE users ADD COLUMN paid_ai_credits INTEGER NOT NULL DEFAULT 0"
+      );
+    } catch {
+      // Column already exists
+    }
 
     // Seed one default closed-beta invite code ONLY if invite_codes table is empty
     const countRow = await db.queryGet<{ cnt?: number }>(
@@ -336,6 +408,7 @@ function mapUserRow(row: any): ServerUserProfile {
     streak: Math.max(0, Number(row.streak ?? 0)),
     lastActiveDate: row.last_active_date ? String(row.last_active_date) : null,
     inviteCodeUsed: row.invite_code_used ? String(row.invite_code_used) : null,
+    paidAiCredits: Math.max(0, Number(row.paid_ai_credits ?? 0)),
     createdAt: String(row.created_at),
   };
 }
@@ -343,7 +416,7 @@ function mapUserRow(row: any): ServerUserProfile {
 export async function getUserById(userId: string): Promise<ServerUserProfile | null> {
   const db = await ensureMvpTables();
   const row = await db.queryGet(
-    `SELECT id, email, name, avatar, daily_goal, streak, last_active_date, invite_code_used, created_at
+    `SELECT id, email, name, avatar, daily_goal, streak, last_active_date, invite_code_used, paid_ai_credits, created_at
      FROM users WHERE id = ?`,
     [userId]
   );
@@ -518,7 +591,7 @@ export async function loginBetaUser(params: {
   }
 
   const row = await db.queryGet(
-    `SELECT id, email, password_hash, name, avatar, daily_goal, streak, last_active_date, invite_code_used, created_at
+    `SELECT id, email, password_hash, name, avatar, daily_goal, streak, last_active_date, invite_code_used, paid_ai_credits, created_at
      FROM users WHERE email = ?`,
     [email]
   );
@@ -564,11 +637,27 @@ export async function updateBetaUserProfile(
 }
 
 // ============================================================================
-// Quota Enforcement (Guest: 3 Lifetime Trials, Registered User: 10 Live Calls/Day)
+// Quota Enforcement & 7-Day Trial + Permanent Paid Credits Engine
 // ============================================================================
 
 function getUtcDateKey(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+export function computeUserTrialStatus(createdAtIso?: string | null): {
+  trialActive: boolean;
+  trialDaysLeft: number;
+} {
+  if (!createdAtIso) return { trialActive: false, trialDaysLeft: 0 };
+  const createdMs = Date.parse(createdAtIso);
+  if (!Number.isFinite(createdMs)) return { trialActive: false, trialDaysLeft: 0 };
+  const windowMs = USER_TRIAL_DAYS * 24 * 60 * 60 * 1000;
+  const remainingMs = createdMs + windowMs - Date.now();
+  if (remainingMs <= 0) {
+    return { trialActive: false, trialDaysLeft: 0 };
+  }
+  const trialDaysLeft = Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+  return { trialActive: true, trialDaysLeft };
 }
 
 async function getQuotaRowCount(subjectKey: string, usageDate: string): Promise<number> {
@@ -580,16 +669,33 @@ async function getQuotaRowCount(subjectKey: string, usageDate: string): Promise<
   return Number(row?.used_count || 0);
 }
 
-async function incrementQuotaRow(subjectKey: string, usageDate: string): Promise<void> {
+async function incrementQuotaRow(
+  subjectKey: string,
+  usageDate: string,
+  delta = 1
+): Promise<void> {
+  const safeDelta = Math.max(1, Math.round(delta));
   const db = await ensureMvpTables();
   const nowIso = new Date().toISOString();
   await db.execute(
     `INSERT INTO ai_quota_usage (subject_key, usage_date, used_count, updated_at)
-     VALUES (?, ?, 1, ?)
+     VALUES (?, ?, ?, ?)
      ON CONFLICT(subject_key, usage_date)
-     DO UPDATE SET used_count = used_count + 1, updated_at = excluded.updated_at`,
-    [subjectKey, usageDate, nowIso]
+     DO UPDATE SET used_count = used_count + ?, updated_at = excluded.updated_at`,
+    [subjectKey, usageDate, safeDelta, nowIso, safeDelta]
   );
+}
+
+async function deductUserPaidCredits(userId: string, amount: number): Promise<boolean> {
+  const safeAmount = Math.max(1, Math.round(amount));
+  const db = await ensureMvpTables();
+  const res = await db.execute(
+    `UPDATE users
+     SET paid_ai_credits = paid_ai_credits - ?
+     WHERE id = ? AND paid_ai_credits >= ?`,
+    [safeAmount, userId, safeAmount]
+  );
+  return (res.changes || 0) > 0;
 }
 
 export async function getQuotaStatus(params: {
@@ -599,23 +705,58 @@ export async function getQuotaStatus(params: {
 }): Promise<QuotaStatus> {
   if (params.userId) {
     const today = getUtcDateKey();
-    const used = await getQuotaRowCount(`user:${params.userId}`, today);
+    const [user, used, batchUsed, voiceUsed, assistUsed] = await Promise.all([
+      getUserById(params.userId),
+      getQuotaRowCount(`user:${params.userId}`, today),
+      getQuotaRowCount(`user_batch:${params.userId}`, today),
+      getQuotaRowCount(`user_voice:${params.userId}`, today),
+      getQuotaRowCount(`user_assist:${params.userId}`, today),
+    ]);
+
+    const { trialActive, trialDaysLeft } = computeUserTrialStatus(user?.createdAt);
+    const paidCredits = Math.max(0, Number(user?.paidAiCredits || 0));
+    const mainLimit = trialActive ? USER_DAILY_AI_LIMIT : 0;
+    const batchLimit = trialActive ? USER_TRIAL_DAILY_BATCH_LIMIT : 0;
+    const voiceLimit = trialActive ? USER_TRIAL_DAILY_VOICE_LIMIT : 0;
+    const assistLimit = trialActive
+      ? USER_TRIAL_DAILY_ASSIST_LIMIT
+      : USER_DAILY_ASSIST_LIMIT;
+
     return {
       mode: "user",
       used,
-      limit: USER_DAILY_AI_LIMIT,
-      remaining: Math.max(0, USER_DAILY_AI_LIMIT - used),
-      resetLabel: "每日 00:00 UTC 自动刷新",
+      limit: mainLimit,
+      remaining: Math.max(0, mainLimit - used),
+      resetLabel: trialActive
+        ? "首周体验每日 00:00 UTC 自动刷新"
+        : "7 天体验期已结束，使用永久额度包扣次",
+      trialActive,
+      trialDaysLeft,
+      paidCredits,
+      batchUsed,
+      batchLimit,
+      batchRemaining: Math.max(0, batchLimit - batchUsed),
+      voiceUsed,
+      voiceLimit,
+      voiceRemaining: Math.max(0, voiceLimit - voiceUsed),
+      assistUsed,
+      assistLimit,
+      assistRemaining: Math.max(0, assistLimit - assistUsed),
     };
   }
 
   const vKey = `guest_vid:${(params.visitorId || "anonymous").slice(0, 80)}`;
   const ipKey = `guest_ip:${(params.ip || "unknown").slice(0, 64)}`;
-  const [usedByVid, usedByIp] = await Promise.all([
+  const assistVKey = `guest_assist_vid:${(params.visitorId || "anonymous").slice(0, 80)}`;
+  const assistIpKey = `guest_assist_ip:${(params.ip || "unknown").slice(0, 64)}`;
+  const [usedByVid, usedByIp, assistUsedVid, assistUsedIp] = await Promise.all([
     getQuotaRowCount(vKey, "guest_trial"),
     getQuotaRowCount(ipKey, "guest_trial"),
+    getQuotaRowCount(assistVKey, "guest_assist"),
+    getQuotaRowCount(assistIpKey, "guest_assist"),
   ]);
   const used = Math.max(usedByVid, usedByIp);
+  const assistUsed = Math.max(assistUsedVid, assistUsedIp);
 
   return {
     mode: "guest",
@@ -623,6 +764,18 @@ export async function getQuotaStatus(params: {
     limit: GUEST_TRIAL_LIMIT,
     remaining: Math.max(0, GUEST_TRIAL_LIMIT - used),
     resetLabel: `游客免费完整体验上限 ${GUEST_TRIAL_LIMIT} 次`,
+    trialActive: false,
+    trialDaysLeft: 0,
+    paidCredits: 0,
+    batchUsed: 0,
+    batchLimit: 0,
+    batchRemaining: 0,
+    voiceUsed: 0,
+    voiceLimit: 0,
+    voiceRemaining: 0,
+    assistUsed,
+    assistLimit: GUEST_ASSIST_LIMIT,
+    assistRemaining: Math.max(0, GUEST_ASSIST_LIMIT - assistUsed),
   };
 }
 
@@ -631,32 +784,45 @@ export async function checkCanConsumeAiQuota(params: {
   visitorId?: string | null;
   ip?: string | null;
 }): Promise<
-  | { allowed: true; quota: QuotaStatus }
+  | { allowed: true; quota: QuotaStatus; source: "daily" | "paid" | "guest" }
   | {
       allowed: false;
-      code: "GUEST_TRIAL_EXCEEDED" | "DAILY_QUOTA_EXCEEDED";
+      code: "GUEST_TRIAL_EXCEEDED" | "DAILY_QUOTA_EXCEEDED" | "PAID_CREDITS_REQUIRED";
       error: string;
       quota: QuotaStatus;
     }
 > {
   const quota = await getQuotaStatus(params);
   if (quota.remaining > 0) {
-    return { allowed: true, quota };
+    return { allowed: true, quota, source: quota.mode === "guest" ? "guest" : "daily" };
+  }
+
+  if (quota.mode === "user" && quota.paidCredits > 0) {
+    return { allowed: true, quota, source: "paid" };
   }
 
   if (quota.mode === "guest") {
     return {
       allowed: false,
       code: "GUEST_TRIAL_EXCEEDED",
-      error: `您已完成 ${GUEST_TRIAL_LIMIT} 次游客完整 AI 体验！凭内测邀请码注册登录后，即可解锁每日 ${USER_DAILY_AI_LIMIT} 次免费 AI 额度并自动同步您刚才练习的数据。`,
+      error: `您已完成 ${GUEST_TRIAL_LIMIT} 次游客完整 AI 体验！凭内测邀请码注册登录后，前 ${USER_TRIAL_DAYS} 天可享每日 ${USER_DAILY_AI_LIMIT} 次主额度、${USER_TRIAL_DAILY_BATCH_LIMIT} 词批量补全、${USER_TRIAL_DAILY_VOICE_LIMIT} 次语音与 ${USER_TRIAL_DAILY_ASSIST_LIMIT} 次划词查词。`,
+      quota,
+    };
+  }
+
+  if (quota.trialActive) {
+    return {
+      allowed: false,
+      code: "DAILY_QUOTA_EXCEEDED",
+      error: `首周今日 ${USER_DAILY_AI_LIMIT} 次免费实时 AI 额度已用完（明日自动刷新）。您可在右上角兑换永久 AI 额度包继续使用，或继续免费使用选词填空、意群拼句、翻卡速记与共享词库缓存。`,
       quota,
     };
   }
 
   return {
     allowed: false,
-    code: "DAILY_QUOTA_EXCEEDED",
-    error: `今日 ${USER_DAILY_AI_LIMIT} 次实时 AI 额度已用完（明日自动刷新）。您仍可继续翻卡速记、查看历史造句或查询已缓存的高频表达。`,
+    code: "PAID_CREDITS_REQUIRED",
+    error: `注册满 ${USER_TRIAL_DAYS} 天免费体验期已结束，继续使用实时 AI 功能需使用永久额度包（基础翻卡、选词填空与命中共享缓存永久免费）。请在右上角头像中兑换额度包。`,
     quota,
   };
 }
@@ -667,13 +833,276 @@ export async function consumeAiQuota(params: {
   ip?: string | null;
 }): Promise<QuotaStatus> {
   if (params.userId) {
-    await incrementQuotaRow(`user:${params.userId}`, getUtcDateKey());
+    const today = getUtcDateKey();
+    const [user, currentUsed] = await Promise.all([
+      getUserById(params.userId),
+      getQuotaRowCount(`user:${params.userId}`, today),
+    ]);
+    const { trialActive } = computeUserTrialStatus(user?.createdAt);
+    if (trialActive && currentUsed < USER_DAILY_AI_LIMIT) {
+      await incrementQuotaRow(`user:${params.userId}`, today, 1);
+    } else {
+      await deductUserPaidCredits(params.userId, 1);
+    }
   } else {
     const vKey = `guest_vid:${(params.visitorId || "anonymous").slice(0, 80)}`;
     const ipKey = `guest_ip:${(params.ip || "unknown").slice(0, 64)}`;
     await Promise.all([
-      incrementQuotaRow(vKey, "guest_trial"),
-      incrementQuotaRow(ipKey, "guest_trial"),
+      incrementQuotaRow(vKey, "guest_trial", 1),
+      incrementQuotaRow(ipKey, "guest_trial", 1),
+    ]);
+  }
+  return getQuotaStatus(params);
+}
+
+// #3 Batch / One-click / Detail Re-enrich Quota:
+// - Guest: 0 uncached words allowed (cache hits remain free)
+// - Registered User (First 7 days): up to 10 uncached words/day free + overflow from paidAiCredits
+// - Registered User (After 7 days): 0 free uncached words/day; consumes paidAiCredits
+export async function checkBatchEnrichAllowance(params: {
+  userId?: string | null;
+  visitorId?: string | null;
+  ip?: string | null;
+  requestedUncachedCount: number;
+}): Promise<
+  | {
+      allowed: true;
+      allowedCount: number;
+      freeAllowance: number;
+      paidAllowance: number;
+      quota: QuotaStatus;
+    }
+  | {
+      allowed: false;
+      code: "GUEST_BATCH_FORBIDDEN" | "BATCH_QUOTA_EXCEEDED" | "PAID_CREDITS_REQUIRED";
+      error: string;
+      quota: QuotaStatus;
+    }
+> {
+  const quota = await getQuotaStatus(params);
+  const requested = Math.max(0, Math.round(params.requestedUncachedCount));
+  if (requested === 0) {
+    return { allowed: true, allowedCount: 0, freeAllowance: 0, paidAllowance: 0, quota };
+  }
+
+  if (quota.mode === "guest") {
+    return {
+      allowed: false,
+      code: "GUEST_BATCH_FORBIDDEN",
+      error: `游客模式不支持批量/一键 AI 补全未缓存词条（命中公共词库仍免费）。注册登录后前 ${USER_TRIAL_DAYS} 天每日可免费补全 ${USER_TRIAL_DAILY_BATCH_LIMIT} 个新词。`,
+      quota,
+    };
+  }
+
+  const freeAvail = quota.batchRemaining;
+  const paidAvail = quota.paidCredits;
+  const totalAvail = freeAvail + paidAvail;
+
+  if (totalAvail <= 0) {
+    if (quota.trialActive) {
+      return {
+        allowed: false,
+        code: "BATCH_QUOTA_EXCEEDED",
+        error: `首周今日 ${USER_TRIAL_DAILY_BATCH_LIMIT} 个未缓存词 AI 补全额度已用完（命中公共词库缓存仍免费）。明日自动刷新，或兑换 AI 额度包继续补全。`,
+        quota,
+      };
+    }
+    return {
+      allowed: false,
+      code: "PAID_CREDITS_REQUIRED",
+      error: `注册满 ${USER_TRIAL_DAYS} 天后，未命中公共缓存的新词批量/一键 AI 补全需使用付费 AI 额度包（命中共享词库仍永久免费）。请先在右上角兑换额度包，或关闭 AI 补全以纯文本导入。`,
+      quota,
+    };
+  }
+
+  const allowedCount = Math.min(requested, totalAvail);
+  const freeAllowance = Math.min(allowedCount, freeAvail);
+  const paidAllowance = Math.max(0, allowedCount - freeAllowance);
+
+  return {
+    allowed: true,
+    allowedCount,
+    freeAllowance,
+    paidAllowance,
+    quota,
+  };
+}
+
+export async function consumeBatchEnrichQuota(params: {
+  userId: string;
+  count: number;
+}): Promise<QuotaStatus> {
+  const safeCount = Math.max(0, Math.round(params.count));
+  if (safeCount > 0) {
+    const today = getUtcDateKey();
+    const user = await getUserById(params.userId);
+    const { trialActive } = computeUserTrialStatus(user?.createdAt);
+    const currentBatchUsed = await getQuotaRowCount(`user_batch:${params.userId}`, today);
+    const freeLeft = trialActive
+      ? Math.max(0, USER_TRIAL_DAILY_BATCH_LIMIT - currentBatchUsed)
+      : 0;
+    const consumeFromFree = Math.min(safeCount, freeLeft);
+    const consumeFromPaid = Math.max(0, safeCount - consumeFromFree);
+
+    if (consumeFromFree > 0) {
+      await incrementQuotaRow(`user_batch:${params.userId}`, today, consumeFromFree);
+    }
+    if (consumeFromPaid > 0) {
+      await deductUserPaidCredits(params.userId, consumeFromPaid);
+    }
+  }
+  return getQuotaStatus({ userId: params.userId });
+}
+
+// #6 Voice Transcription Quota:
+// - Guest: forbidden (0)
+// - Registered User (First 7 days): up to 10/day free + overflow from paidAiCredits
+// - Registered User (After 7 days): 0 free/day; consumes 1 paidAiCredit per transcription
+export async function checkCanConsumeVoiceQuota(params: {
+  userId?: string | null;
+  visitorId?: string | null;
+  ip?: string | null;
+}): Promise<
+  | { allowed: true; quota: QuotaStatus; source: "trial_daily" | "paid" }
+  | {
+      allowed: false;
+      code: "GUEST_VOICE_FORBIDDEN" | "VOICE_QUOTA_EXCEEDED" | "PAID_CREDITS_REQUIRED";
+      error: string;
+      quota: QuotaStatus;
+    }
+> {
+  const quota = await getQuotaStatus(params);
+
+  if (quota.mode === "guest") {
+    return {
+      allowed: false,
+      code: "GUEST_VOICE_FORBIDDEN",
+      error: `语音转写仅对注册用户开放（注册后前 ${USER_TRIAL_DAYS} 天每日免费 ${USER_TRIAL_DAILY_VOICE_LIMIT} 次）。请先登录，或直接键盘输入。`,
+      quota,
+    };
+  }
+
+  if (quota.voiceRemaining > 0) {
+    return { allowed: true, quota, source: "trial_daily" };
+  }
+
+  if (quota.paidCredits > 0) {
+    return { allowed: true, quota, source: "paid" };
+  }
+
+  if (quota.trialActive) {
+    return {
+      allowed: false,
+      code: "VOICE_QUOTA_EXCEEDED",
+      error: `今日 ${USER_TRIAL_DAILY_VOICE_LIMIT} 次免费语音转写已用完（明日刷新），您可直接键盘输入，或兑换 AI 额度包继续使用语音输入。`,
+      quota,
+    };
+  }
+
+  return {
+    allowed: false,
+    code: "PAID_CREDITS_REQUIRED",
+    error: `首周免费语音体验已结束，继续使用语音转写需使用 AI 额度包（每次消耗 1 额度）。您仍可直接键盘输入，或在右上角菜单兑换额度包。`,
+    quota,
+  };
+}
+
+export async function consumeVoiceQuota(params: { userId: string }): Promise<QuotaStatus> {
+  const today = getUtcDateKey();
+  const user = await getUserById(params.userId);
+  const { trialActive } = computeUserTrialStatus(user?.createdAt);
+  const currentVoiceUsed = await getQuotaRowCount(`user_voice:${params.userId}`, today);
+  if (trialActive && currentVoiceUsed < USER_TRIAL_DAILY_VOICE_LIMIT) {
+    await incrementQuotaRow(`user_voice:${params.userId}`, today, 1);
+  } else {
+    await deductUserPaidCredits(params.userId, 1);
+  }
+  return getQuotaStatus({ userId: params.userId });
+}
+
+// #7 Word Lookup & #8 Highlight Align Anti-Abuse Quota (uncached calls only; cache hits remain free):
+// - Guest: up to 5 lifetime uncached lookups/alignments
+// - Registered User (First 7 days): up to 20/day free + overflow from paidAiCredits
+// - Registered User (After 7 days): 0/day free; consumes 1 paidAiCredit per uncached call
+export async function checkCanConsumeAssistQuota(params: {
+  userId?: string | null;
+  visitorId?: string | null;
+  ip?: string | null;
+}): Promise<
+  | { allowed: true; quota: QuotaStatus; source: "trial_daily" | "paid" | "guest" }
+  | {
+      allowed: false;
+      code: "GUEST_ASSIST_EXCEEDED" | "ASSIST_QUOTA_EXCEEDED" | "PAID_CREDITS_REQUIRED";
+      error: string;
+      quota: QuotaStatus;
+    }
+> {
+  const quota = await getQuotaStatus(params);
+
+  if (quota.assistRemaining > 0) {
+    return {
+      allowed: true,
+      quota,
+      source: quota.mode === "guest" ? "guest" : "trial_daily",
+    };
+  }
+
+  if (quota.mode === "user" && quota.paidCredits > 0) {
+    return { allowed: true, quota, source: "paid" };
+  }
+
+  if (quota.mode === "guest") {
+    return {
+      allowed: false,
+      code: "GUEST_ASSIST_EXCEEDED",
+      error: `游客实时划词/对齐体验已达上限（${GUEST_ASSIST_LIMIT} 次，命中公共词典缓存仍免费）。注册登录后首周每日享 ${USER_TRIAL_DAILY_ASSIST_LIMIT} 次免费额度。`,
+      quota,
+    };
+  }
+
+  if (quota.trialActive) {
+    return {
+      allowed: false,
+      code: "ASSIST_QUOTA_EXCEEDED",
+      error: `首周今日 ${USER_TRIAL_DAILY_ASSIST_LIMIT} 次免费划词/对齐额度已用完（命中公共缓存仍免费，明日刷新），您也可在右上角兑换永久 AI 额度包继续使用。`,
+      quota,
+    };
+  }
+
+  return {
+    allowed: false,
+    code: "ASSIST_QUOTA_EXCEEDED",
+    error: `今日 ${USER_DAILY_ASSIST_LIMIT} 次免费划词/对齐额度已用完（命中公共缓存仍免费，明日刷新），继续使用需消耗永久 AI 额度包，可在右上角头像中兑换额度包。`,
+    quota,
+  };
+}
+
+export async function consumeAssistQuota(params: {
+  userId?: string | null;
+  visitorId?: string | null;
+  ip?: string | null;
+}): Promise<QuotaStatus> {
+  if (params.userId) {
+    const today = getUtcDateKey();
+    const [user, currentAssistUsed] = await Promise.all([
+      getUserById(params.userId),
+      getQuotaRowCount(`user_assist:${params.userId}`, today),
+    ]);
+    const { trialActive } = computeUserTrialStatus(user?.createdAt);
+    const dailyAssistLimit = trialActive
+      ? USER_TRIAL_DAILY_ASSIST_LIMIT
+      : USER_DAILY_ASSIST_LIMIT;
+    if (currentAssistUsed < dailyAssistLimit) {
+      await incrementQuotaRow(`user_assist:${params.userId}`, today, 1);
+    } else {
+      await deductUserPaidCredits(params.userId, 1);
+    }
+  } else {
+    const assistVKey = `guest_assist_vid:${(params.visitorId || "anonymous").slice(0, 80)}`;
+    const assistIpKey = `guest_assist_ip:${(params.ip || "unknown").slice(0, 64)}`;
+    await Promise.all([
+      incrementQuotaRow(assistVKey, "guest_assist", 1),
+      incrementQuotaRow(assistIpKey, "guest_assist", 1),
     ]);
   }
   return getQuotaStatus(params);
@@ -1052,22 +1481,39 @@ export async function getAdminBetaOverview() {
   const db = await ensureMvpTables();
   const today = getUtcDateKey();
 
-  const [invites, userRows, cacheAgg, topCached] = await Promise.all([
+  const [
+    invites,
+    creditCodes,
+    userRows,
+    cacheAgg,
+    topCached,
+    scenariosCacheAgg,
+    sentenceCacheAgg,
+    alignCacheAgg,
+  ] = await Promise.all([
     db.queryAll(
       `SELECT code, note, max_uses, used_count, is_active, created_at
        FROM invite_codes
        ORDER BY created_at DESC`
     ),
     db.queryAll(
+      `SELECT code, credits, note, max_uses, used_count, is_active, created_at
+       FROM credit_codes
+       ORDER BY created_at DESC`
+    ),
+    db.queryAll(
       `SELECT
-         u.id, u.email, u.name, u.avatar, u.streak, u.invite_code_used, u.last_active_date, u.created_at,
+         u.id, u.email, u.name, u.avatar, u.streak, u.invite_code_used, u.paid_ai_credits, u.last_active_date, u.created_at,
          (SELECT COUNT(*) FROM user_cards uc WHERE uc.user_id = u.id) AS card_count,
          (SELECT COUNT(*) FROM sentence_attempts sa WHERE sa.user_id = u.id) AS sentence_count,
-         COALESCE((SELECT q.used_count FROM ai_quota_usage q WHERE q.subject_key = ('user:' || u.id) AND q.usage_date = ?), 0) AS today_ai_used
+         COALESCE((SELECT q.used_count FROM ai_quota_usage q WHERE q.subject_key = ('user:' || u.id) AND q.usage_date = ?), 0) AS today_ai_used,
+         COALESCE((SELECT q.used_count FROM ai_quota_usage q WHERE q.subject_key = ('user_batch:' || u.id) AND q.usage_date = ?), 0) AS today_batch_used,
+         COALESCE((SELECT q.used_count FROM ai_quota_usage q WHERE q.subject_key = ('user_voice:' || u.id) AND q.usage_date = ?), 0) AS today_voice_used,
+         COALESCE((SELECT q.used_count FROM ai_quota_usage q WHERE q.subject_key = ('user_assist:' || u.id) AND q.usage_date = ?), 0) AS today_assist_used
        FROM users u
        ORDER BY u.created_at DESC
        LIMIT 200`,
-      [today]
+      [today, today, today, today]
     ),
     db.queryGet<{ total_cached?: number; total_hits?: number }>(
       `SELECT COUNT(*) AS total_cached, COALESCE(SUM(hit_count), 0) AS total_hits
@@ -1079,12 +1525,29 @@ export async function getAdminBetaOverview() {
        ORDER BY hit_count DESC, updated_at DESC
        LIMIT 20`
     ),
+    db.queryGet<{ total_cached?: number; total_hits?: number }>(
+      `SELECT COUNT(*) AS total_cached, COALESCE(SUM(hit_count), 0) AS total_hits
+       FROM global_scenarios_cache`
+    ),
+    db.queryGet<{ total_cached?: number; total_hits?: number }>(
+      `SELECT COUNT(*) AS total_cached, COALESCE(SUM(hit_count), 0) AS total_hits
+       FROM global_sentence_words_cache`
+    ),
+    db.queryGet<{ total_cached?: number; total_hits?: number }>(
+      `SELECT COUNT(*) AS total_cached, COALESCE(SUM(hit_count), 0) AS total_hits
+       FROM global_align_highlight_cache`
+    ),
   ]);
 
   return {
     limits: {
       guestTrialLimit: GUEST_TRIAL_LIMIT,
+      guestAssistLimit: GUEST_ASSIST_LIMIT,
       userDailyAiLimit: USER_DAILY_AI_LIMIT,
+      userTrialDays: USER_TRIAL_DAYS,
+      userTrialDailyBatchLimit: USER_TRIAL_DAILY_BATCH_LIMIT,
+      userTrialDailyVoiceLimit: USER_TRIAL_DAILY_VOICE_LIMIT,
+      userTrialDailyAssistLimit: USER_TRIAL_DAILY_ASSIST_LIMIT,
     },
     invites: invites.map((i) => ({
       code: String(i.code),
@@ -1094,22 +1557,49 @@ export async function getAdminBetaOverview() {
       isActive: Number(i.is_active) === 1,
       createdAt: String(i.created_at),
     })),
-    users: userRows.map((u) => ({
-      id: String(u.id),
-      email: String(u.email),
-      name: String(u.name),
-      avatar: String(u.avatar || "🦊"),
-      streak: Math.max(0, Number(u.streak ?? 0)),
-      inviteCodeUsed: u.invite_code_used ? String(u.invite_code_used) : null,
-      lastActiveDate: u.last_active_date ? String(u.last_active_date) : null,
-      createdAt: String(u.created_at),
-      cardCount: Number(u.card_count || 0),
-      sentenceCount: Number(u.sentence_count || 0),
-      todayAiUsed: Number(u.today_ai_used || 0),
+    creditCodes: creditCodes.map((c) => ({
+      code: String(c.code),
+      credits: Number(c.credits || 0),
+      note: String(c.note || ""),
+      maxUses: Number(c.max_uses || 0),
+      usedCount: Number(c.used_count || 0),
+      isActive: Number(c.is_active) === 1,
+      createdAt: String(c.created_at),
     })),
+    users: userRows.map((u) => {
+      const trial = computeUserTrialStatus(String(u.created_at));
+      return {
+        id: String(u.id),
+        email: String(u.email),
+        name: String(u.name),
+        avatar: String(u.avatar || "🦊"),
+        streak: Math.max(0, Number(u.streak ?? 0)),
+        inviteCodeUsed: u.invite_code_used ? String(u.invite_code_used) : null,
+        paidAiCredits: Math.max(0, Number(u.paid_ai_credits ?? 0)),
+        trialActive: trial.trialActive,
+        trialDaysLeft: trial.trialDaysLeft,
+        lastActiveDate: u.last_active_date ? String(u.last_active_date) : null,
+        createdAt: String(u.created_at),
+        cardCount: Number(u.card_count || 0),
+        sentenceCount: Number(u.sentence_count || 0),
+        todayAiUsed: Number(u.today_ai_used || 0),
+        todayBatchUsed: Number(u.today_batch_used || 0),
+        todayVoiceUsed: Number(u.today_voice_used || 0),
+        todayAssistUsed: Number(u.today_assist_used || 0),
+      };
+    }),
     globalCache: {
       totalCachedExpressions: Number(cacheAgg?.total_cached || 0),
-      totalCacheHitsSaved: Number(cacheAgg?.total_hits || 0),
+      totalCacheHitsSaved:
+        Number(cacheAgg?.total_hits || 0) +
+        Number(scenariosCacheAgg?.total_hits || 0) +
+        Number(sentenceCacheAgg?.total_hits || 0) +
+        Number(alignCacheAgg?.total_hits || 0),
+      totalCachedScenarios: Number(scenariosCacheAgg?.total_cached || 0),
+      totalScenarioHitsSaved: Number(scenariosCacheAgg?.total_hits || 0),
+      totalCachedSentences: Number(sentenceCacheAgg?.total_cached || 0),
+      totalSentenceHitsSaved: Number(sentenceCacheAgg?.total_hits || 0),
+      totalCachedAlignHighlights: Number(alignCacheAgg?.total_cached || 0),
       topExpressions: topCached.map((c) => ({
         expression: String(c.expression),
         register: String(c.register || "日常生活"),
@@ -1234,3 +1724,297 @@ export async function saveCachedWordLookup(
     // non-fatal cache write failure
   }
 }
+
+// ============================================================================
+// Persistent Cross-User Caches for #4 Scenarios & #5 Sentence Breakdown
+// ============================================================================
+
+export async function getCachedScenarios(cacheKey: string): Promise<any[] | null> {
+  try {
+    const db = await ensureMvpTables();
+    const row = await db.queryGet<{ payload_json?: string }>(
+      "SELECT payload_json FROM global_scenarios_cache WHERE cache_key = ?",
+      [cacheKey]
+    );
+    if (!row?.payload_json) return null;
+    const parsed = JSON.parse(row.payload_json);
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    await db.execute(
+      "UPDATE global_scenarios_cache SET hit_count = hit_count + 1, updated_at = ? WHERE cache_key = ?",
+      [new Date().toISOString(), cacheKey]
+    );
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveCachedScenarios(
+  cacheKey: string,
+  expression: string,
+  items: any[]
+): Promise<void> {
+  try {
+    const db = await ensureMvpTables();
+    const nowIso = new Date().toISOString();
+    await db.execute(
+      `INSERT INTO global_scenarios_cache (cache_key, expression, payload_json, hit_count, created_at, updated_at)
+       VALUES (?, ?, ?, 0, ?, ?)
+       ON CONFLICT(cache_key) DO UPDATE SET
+         payload_json = excluded.payload_json,
+         updated_at = excluded.updated_at`,
+      [cacheKey, expression.slice(0, 120), JSON.stringify(items), nowIso, nowIso]
+    );
+  } catch {
+    // non-fatal cache write failure
+  }
+}
+
+export async function getCachedSentenceWords(cacheKey: string): Promise<any | null> {
+  try {
+    const db = await ensureMvpTables();
+    const row = await db.queryGet<{ payload_json?: string }>(
+      "SELECT payload_json FROM global_sentence_words_cache WHERE cache_key = ?",
+      [cacheKey]
+    );
+    if (!row?.payload_json) return null;
+    const parsed = JSON.parse(row.payload_json);
+    await db.execute(
+      "UPDATE global_sentence_words_cache SET hit_count = hit_count + 1, updated_at = ? WHERE cache_key = ?",
+      [new Date().toISOString(), cacheKey]
+    );
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveCachedSentenceWords(
+  cacheKey: string,
+  sentencePreview: string,
+  payload: any
+): Promise<void> {
+  try {
+    const db = await ensureMvpTables();
+    const nowIso = new Date().toISOString();
+    await db.execute(
+      `INSERT INTO global_sentence_words_cache (cache_key, sentence_preview, payload_json, hit_count, created_at, updated_at)
+       VALUES (?, ?, ?, 0, ?, ?)
+       ON CONFLICT(cache_key) DO UPDATE SET
+         payload_json = excluded.payload_json,
+         updated_at = excluded.updated_at`,
+      [cacheKey, sentencePreview.slice(0, 180), JSON.stringify(payload), nowIso, nowIso]
+    );
+  } catch {
+    // non-fatal cache write failure
+  }
+}
+
+export async function getCachedAlignHighlight(cacheKey: string): Promise<string | null> {
+  try {
+    const db = await ensureMvpTables();
+    const row = await db.queryGet<{ zh_highlight?: string }>(
+      "SELECT zh_highlight FROM global_align_highlight_cache WHERE cache_key = ?",
+      [cacheKey]
+    );
+    if (!row || typeof row.zh_highlight !== "string") return null;
+    await db.execute(
+      "UPDATE global_align_highlight_cache SET hit_count = hit_count + 1, updated_at = ? WHERE cache_key = ?",
+      [new Date().toISOString(), cacheKey]
+    );
+    return row.zh_highlight;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveCachedAlignHighlight(
+  cacheKey: string,
+  zhHighlight: string
+): Promise<void> {
+  try {
+    const db = await ensureMvpTables();
+    const nowIso = new Date().toISOString();
+    await db.execute(
+      `INSERT INTO global_align_highlight_cache (cache_key, zh_highlight, hit_count, created_at, updated_at)
+       VALUES (?, ?, 0, ?, ?)
+       ON CONFLICT(cache_key) DO UPDATE SET
+         zh_highlight = excluded.zh_highlight,
+         updated_at = excluded.updated_at`,
+      [cacheKey, zhHighlight.slice(0, 64), nowIso, nowIso]
+    );
+  } catch {
+    // non-fatal cache write failure
+  }
+}
+
+// ============================================================================
+// Paid AI Credit Pack Codes & Redemption (Permanent Never-Expiring Credits)
+// ============================================================================
+
+export async function createCreditCode(params: {
+  code?: string;
+  credits?: number;
+  maxUses?: number;
+  note?: string;
+}): Promise<{ ok: true; creditCode: any } | { ok: false; error: string }> {
+  const db = await ensureMvpTables();
+  const rawCode = (params.code || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+  const code =
+    rawCode.length >= 4
+      ? rawCode.slice(0, 32)
+      : `PL-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+
+  const credits = Math.max(10, Math.min(100000, Math.round(Number(params.credits) || 300)));
+  const maxUses = Math.max(1, Math.min(10000, Math.round(Number(params.maxUses) || 1)));
+  const note = String(params.note || "").trim().slice(0, 120);
+  const nowIso = new Date().toISOString();
+
+  const existing = await db.queryGet("SELECT code FROM credit_codes WHERE code = ?", [code]);
+  if (existing) {
+    return { ok: false, error: `额度兑换码 ${code} 已存在，请换一个名称` };
+  }
+
+  await db.execute(
+    `INSERT INTO credit_codes (code, credits, note, max_uses, used_count, is_active, created_at)
+     VALUES (?, ?, ?, ?, 0, 1, ?)`,
+    [code, credits, note, maxUses, nowIso]
+  );
+
+  return {
+    ok: true,
+    creditCode: {
+      code,
+      credits,
+      note,
+      maxUses,
+      usedCount: 0,
+      isActive: true,
+      createdAt: nowIso,
+    },
+  };
+}
+
+export async function updateCreditCode(
+  code: string,
+  updates: { isActive?: boolean; maxUses?: number }
+): Promise<boolean> {
+  const db = await ensureMvpTables();
+  const cleanCode = code.trim().toUpperCase();
+  const row = await db.queryGet<{ code: string; max_uses: number; is_active: number }>(
+    "SELECT code, max_uses, is_active FROM credit_codes WHERE code = ?",
+    [cleanCode]
+  );
+  if (!row) return false;
+
+  const nextActive =
+    typeof updates.isActive === "boolean"
+      ? updates.isActive
+        ? 1
+        : 0
+      : Number(row.is_active);
+  const nextMaxUses =
+    typeof updates.maxUses === "number" && updates.maxUses >= 1 && updates.maxUses <= 10000
+      ? Math.round(updates.maxUses)
+      : Number(row.max_uses);
+
+  await db.execute("UPDATE credit_codes SET is_active = ?, max_uses = ? WHERE code = ?", [
+    nextActive,
+    nextMaxUses,
+    cleanCode,
+  ]);
+  return true;
+}
+
+export async function redeemCreditCode(params: {
+  userId: string;
+  code: string;
+}): Promise<
+  | { ok: true; creditsAdded: number; quota: QuotaStatus }
+  | { ok: false; error: string; status?: number }
+> {
+  const db = await ensureMvpTables();
+  const cleanCode = params.code.trim().toUpperCase();
+  if (!cleanCode || cleanCode.length < 4) {
+    return { ok: false, error: "请输入有效的 AI 额度兑换码", status: 400 };
+  }
+
+  const nowIso = new Date().toISOString();
+  const outcome = await db.transaction(async (tx) => {
+    const codeRow = await tx.queryGet<{
+      code: string;
+      credits: number;
+      max_uses: number;
+      used_count: number;
+      is_active: number;
+    }>("SELECT code, credits, max_uses, used_count, is_active FROM credit_codes WHERE code = ?", [
+      cleanCode,
+    ]);
+
+    if (!codeRow) {
+      return { ok: false as const, error: "兑换码不存在，请检查拼写", status: 404 };
+    }
+    if (Number(codeRow.is_active) !== 1) {
+      return { ok: false as const, error: "该兑换码已停用", status: 400 };
+    }
+
+    const alreadyRedeemed = await tx.queryGet(
+      "SELECT code FROM credit_code_redemptions WHERE code = ? AND user_id = ?",
+      [cleanCode, params.userId]
+    );
+    if (alreadyRedeemed) {
+      return { ok: false as const, error: "您的账号已核销过该兑换码，无法重复领取", status: 409 };
+    }
+
+    const updateCodeRes = await tx.execute(
+      `UPDATE credit_codes
+       SET used_count = used_count + 1
+       WHERE code = ? AND is_active = 1 AND used_count < max_uses`,
+      [cleanCode]
+    );
+    if ((updateCodeRes.changes || 0) === 0) {
+      return { ok: false as const, error: "该兑换码已被领完", status: 400 };
+    }
+
+    const creditsAdded = Math.max(1, Number(codeRow.credits || 0));
+    await tx.execute(
+      `INSERT INTO credit_code_redemptions (code, user_id, credits_granted, redeemed_at)
+       VALUES (?, ?, ?, ?)`,
+      [cleanCode, params.userId, creditsAdded, nowIso]
+    );
+    await tx.execute("UPDATE users SET paid_ai_credits = paid_ai_credits + ? WHERE id = ?", [
+      creditsAdded,
+      params.userId,
+    ]);
+
+    return { ok: true as const, creditsAdded };
+  });
+
+  if (!outcome.ok) {
+    return outcome;
+  }
+
+  const quota = await getQuotaStatus({ userId: params.userId });
+  return { ok: true, creditsAdded: outcome.creditsAdded, quota };
+}
+
+export async function grantUserPaidCredits(
+  userId: string,
+  creditsDelta: number
+): Promise<{ ok: true; paidAiCredits: number } | { ok: false; error: string }> {
+  const db = await ensureMvpTables();
+  const safeDelta = Math.round(Number(creditsDelta) || 0);
+  if (safeDelta < 1 || safeDelta > 100000) {
+    return { ok: false, error: "充值额度需在 1 ~ 100,000 之间" };
+  }
+  const res = await db.execute(
+    "UPDATE users SET paid_ai_credits = paid_ai_credits + ? WHERE id = ?",
+    [safeDelta, userId]
+  );
+  if ((res.changes || 0) === 0) {
+    return { ok: false, error: "用户不存在" };
+  }
+  const updated = await getUserById(userId);
+  return { ok: true, paidAiCredits: updated?.paidAiCredits || 0 };
+}
+

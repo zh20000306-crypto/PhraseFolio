@@ -101,6 +101,7 @@ interface ReviewSessionProps {
   streak: number;
   quota?: QuotaStatus | null;
   onOpenAuth?: (mode?: 'login' | 'register') => void;
+  onOpenCreditPack?: (reason?: string) => void;
   priorityCardId?: string | null;
   onPriorityCardConsumed?: () => void;
   reviewGoals?: ReviewGoals;
@@ -116,6 +117,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
   streak,
   quota = null,
   onOpenAuth,
+  onOpenCreditPack,
   priorityCardId = null,
   onPriorityCardConsumed,
   reviewGoals = DEFAULT_REVIEW_GOALS,
@@ -741,7 +743,12 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     } catch (err: any) {
       if (isQuotaLimitError(err)) {
         setEnrichLiteQuotaBlocked(true);
-        setEnrichLiteError(err?.message || '今日 AI 补全次数已用完，可登录获取更多额度或先去自由造句。');
+        setEnrichLiteError(
+          err?.message ||
+            (quota?.mode === 'user'
+              ? '当前未缓存词 AI 补全额度已用完，可兑换永久额度包或先去自由造句。'
+              : '今日 AI 补全次数已用完，可登录解锁首周额度或先去自由造句。')
+        );
       } else {
         setEnrichLiteError(err?.message || 'AI 补全暂时不可用，请稍后重试或先去自由造句。');
       }
@@ -1613,7 +1620,9 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
           onCollectExpression={onCollectExpression}
           onUncollectExpression={onUncollectExpression}
           onUpdateCard={onUpdateCard}
+          quota={quota}
           onOpenAuth={onOpenAuth}
+          onOpenCreditPack={onOpenCreditPack}
           onCommitRecall={handleFlashCommitRecall}
           onCommitQuiz={handleFlashCommitQuiz}
           onCommitZhRecall={handleFlashCommitZhRecall}
@@ -1935,19 +1944,41 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
                 </div>
 
                 {enrichLiteError && (
-                  <div className="p-3 rounded-xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-200/80 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300 flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    className={`p-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2.5 ${
+                      enrichLiteQuotaBlocked
+                        ? 'bg-[#FAF6F0] dark:bg-amber-950/30 border-amber-300/80 dark:border-amber-800/60 text-amber-950 dark:text-amber-200'
+                        : 'bg-rose-50/90 dark:bg-rose-950/35 border-rose-200/80 dark:border-rose-900/60 text-rose-700 dark:text-rose-300'
+                    }`}
+                  >
                     <div className="flex items-start space-x-2 min-w-0">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <AlertCircle
+                        className={`w-4 h-4 shrink-0 mt-0.5 ${
+                          enrichLiteQuotaBlocked ? 'text-amber-600 dark:text-amber-400' : ''
+                        }`}
+                      />
                       <span className="leading-relaxed">{enrichLiteError}</span>
                     </div>
-                    {enrichLiteQuotaBlocked && onOpenAuth ? (
-                      <button
-                        type="button"
-                        onClick={() => onOpenAuth('register')}
-                        className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700 transition-colors cursor-pointer shrink-0"
-                      >
-                        登录解锁额度
-                      </button>
+                    {enrichLiteQuotaBlocked ? (
+                      quota?.mode === 'user' ? (
+                        onOpenCreditPack ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenCreditPack(enrichLiteError || undefined)}
+                            className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-[11px] font-semibold hover:bg-amber-700 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                          >
+                            兑换 / 获取永久额度包
+                          </button>
+                        ) : null
+                      ) : onOpenAuth ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenAuth('register')}
+                          className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-[11px] font-semibold hover:bg-amber-700 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                        >
+                          登录解锁首周额度
+                        </button>
+                      ) : null
                     ) : (
                       <button
                         type="button"
@@ -2268,19 +2299,41 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
               </div>
 
               {enrichLiteError && (
-                <div className="p-2.5 rounded-xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-200/80 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300 flex flex-wrap items-center justify-between gap-2">
+                <div
+                  className={`p-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2.5 ${
+                    enrichLiteQuotaBlocked
+                      ? 'bg-[#FAF6F0] dark:bg-amber-950/30 border-amber-300/80 dark:border-amber-800/60 text-amber-950 dark:text-amber-200'
+                      : 'bg-rose-50/90 dark:bg-rose-950/35 border-rose-200/80 dark:border-rose-900/60 text-rose-700 dark:text-rose-300'
+                  }`}
+                >
                   <div className="flex items-start space-x-2 min-w-0">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <AlertCircle
+                      className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                        enrichLiteQuotaBlocked ? 'text-amber-600 dark:text-amber-400' : ''
+                      }`}
+                    />
                     <span className="leading-relaxed">{enrichLiteError}</span>
                   </div>
-                  {enrichLiteQuotaBlocked && onOpenAuth ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenAuth('register')}
-                      className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700 transition-colors cursor-pointer shrink-0"
-                    >
-                      登录解锁额度
-                    </button>
+                  {enrichLiteQuotaBlocked ? (
+                    quota?.mode === 'user' ? (
+                      onOpenCreditPack ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenCreditPack(enrichLiteError || undefined)}
+                          className="px-3 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-semibold hover:bg-amber-700 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                        >
+                          兑换 / 获取永久额度包
+                        </button>
+                      ) : null
+                    ) : onOpenAuth ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuth('register')}
+                        className="px-3 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-semibold hover:bg-amber-700 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                      >
+                        登录解锁首周额度
+                      </button>
+                    ) : null
                   ) : (
                     <button
                       type="button"
@@ -2503,17 +2556,19 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
             </p>
           )}
 
-          {quota && quota.remaining === 0 && (
+          {quota && quota.remaining + (quota.paidCredits || 0) === 0 && (
             <div className="p-3 rounded-xl bg-[#F6EBDA]/75 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center space-x-1.5">
                 <Zap className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
                 <span>
                   {quota.mode === 'guest'
-                    ? `${quota.limit} 次游客 AI 评测已用完，注册内测账号可解锁每日 10 次额度，也可切换选词填空或翻卡速记继续免费练习。`
-                    : `今日 ${quota.limit} 次实时 AI 额度已用完（明日刷新），您仍可免费使用选词填空、意群拼句或翻卡速记。`}
+                    ? `${quota.limit} 次游客 AI 评测已用完，注册内测账号可享首周每日 10 次免费额度，也可切换选词填空或翻卡速记继续免费练习。`
+                    : quota.limit > 0
+                    ? `首周今日 ${quota.limit} 次免费 AI 额度已用完（明日刷新），您可在右上角兑换永久额度包，或免费使用选词填空、意群拼句与翻卡速记。`
+                    : `7 天免费体验期已结束，当前永久额度包余额为 0。请在右上角头像中兑换额度包继续使用自由造句 AI 批改，基础复习模式永久免费。`}
                 </span>
               </div>
-              {quota.mode === 'guest' && onOpenAuth && (
+              {quota.mode === 'guest' && onOpenAuth ? (
                 <button
                   type="button"
                   onClick={() => onOpenAuth('register')}
@@ -2521,7 +2576,21 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
                 >
                   邀请码注册
                 </button>
-              )}
+              ) : quota.mode === 'user' && onOpenCreditPack ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenCreditPack(
+                      quota.limit > 0
+                        ? `首周今日 ${quota.limit} 次免费 AI 额度已用完（明日自动刷新），兑换永久额度包即可立即继续自由造句批改。`
+                        : '7 天免费体验期已结束，当前永久额度包余额为 0，兑换额度包即可继续自由造句 AI 批改。'
+                    )
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px] shrink-0 cursor-pointer whitespace-nowrap"
+                >
+                  兑换 / 获取额度包
+                </button>
+              ) : null}
             </div>
           )}
 
@@ -2544,7 +2613,11 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
                 <span className="text-[11px] text-stone-400 font-mono tabular-nums hidden sm:inline">
                   {quota.mode === 'guest'
                     ? `体验剩余 ${quota.remaining}/${quota.limit}`
-                    : `AI 剩余 ${quota.remaining}/${quota.limit}`}
+                    : quota.limit > 0
+                    ? `AI 剩余 ${quota.remaining}/${quota.limit}${
+                        (quota.paidCredits || 0) > 0 ? ` · 额度包 +${quota.paidCredits}` : ''
+                      }`
+                    : `额度包 ${quota.paidCredits || 0} 次`}
                 </span>
               )}
               <button

@@ -127,13 +127,14 @@ flowchart TD
      - 支持指针拖拽插入与点击快速切换，提交后逐槽位展示红/绿对齐判定。
      - 当 `repetition >= 2` 时，额外混入 **1 个干扰词块**提升辨析难度。
   3. **三阶 · 自由造句（`freewrite`，`repetition >= 3`）**：
-     - 支持键盘输入、Web Speech API 语音听写、以及**中英混写自动补全**（用户不会说的词可用中文代替，AI 自动转译并润色）。
+     - 支持键盘输入、**通用麦克风录音 + 服务端 Gemini 语音转写**（`POST /api/transcribe-audio`，支持中英混说、单次上限 30 秒、独立频控不耗 AI 评测额度；未授权或异常时温和降级为打字）、以及**中英混写自动补全**（用户不会说的词可用中文代替，AI 自动转译并润色）。
      - 提供「灵感话题」按钮（调用 `/api/generate-scenarios`），输出带可点击关键词与句首模板的场景卡片；支持盲测模式（隐藏提示）。
      - 提交后调用 `POST /api/evaluate-sentence`，输出评分、语法纠错、地道润色版，**自动写入 `card.userSentences` 并触发当日打卡**。
      - **反哺闭环「存为我的例句」**：若原句为完整纯英文且达标，允许选择「存我的原句」或「存润色版」写入 `card.examples`（`source: 'user'`）。
-- **本轮评分与重排队机制**：
+- **本轮评分、重排队与加练机制**：
   - 完成作答后由用户选择掌握度（`忘记了 again` / `模糊 hard` / `掌握 good` / `轻松 easy`）。
-  - 选 `again`：连击归零 + 更新 SRS + **自动将该卡追加到当前批次末尾重练一次**（每卡单批次最多重排队一次）。
+  - 选 `again`：连击归零 + 更新 SRS（次日复习）；仅当**本轮后方仍有其他未练卡片**时将该卡顺延至队列末尾重练 1 次（每卡单批次最多重排队 1 次）；若已是本轮最后 1 张或全库仅 1 张卡，则直接标为待巩固并结束本轮，避免原地重复弹出同一张卡。
+  - 点击「手感正热 · 再来 N 句」：生成新一轮批次并清空上轮作答状态，**自动按新批次首张卡的最新 `repetition` 切回推荐复习模式**（`0→选词填空`、`1–2→意群拼句`、`≥3→自由造句`），不滞留在上一轮手动切换的模式下。
   - 完成整批：播放完成音效 + 上报 `review_batch_completed` 埋点。
 
 #### 1.2 模式 B：翻卡速记（`flashcards` · `FlashcardQuickStudy`）
@@ -149,7 +150,7 @@ flowchart TD
      - 答错第 1 次：再次追加 `quiz`（`attempt: 2`）；答对或达尝试上限后推进至 **阶段 3 `zh_recall`**。
   3. **阶段 3：`zh_recall`（巩固 2/2 · 看中文想英文）**
      - 隐藏英文主标题，并**在自评前禁用 `V` 发音快捷键**，确保纯靠中文回忆英文产出。
-     - 仅当本阶段自评为 `good / easy` 才计入 `flashMasteredIds`；若仍为 `again / hard`，继续追加 `zh_recall` 直至真正记住。
+     - 仅当本阶段自评为 `good / easy` 才计入 `flashMasteredIds`；若仍为 `again / hard`，继续追加 `zh_recall` 但设置 **3 次循环上限兜底（`MAX_ZH_RECALL_ATTEMPTS = 3`）**——第 3 次仍未想起时自动放行推进进度、记入 `flashDeferredIds` 并保持次日优先重点复习，结算页温和展示「本轮速记已完成」与转入明日重点复习的难点词数量，彻底杜绝单个难词无限死循环。
 - **卡片内渐进式披露**：底部折叠面板「展开更多解析（英文释义 · 搭配 · 更多例句）」，展开时自动跳过已在上方展示的第 1 条例句避免视觉重复。
 
 ---
@@ -312,8 +313,8 @@ flowchart LR
 | **L04** | 在任意例句中 **划词点击「收藏」**（0ms 乐观收藏） | 新增 `ExpressionCard`（`starred: true`，`nextReviewDate = 今天`），后台静默补全词典释义与中文高亮对齐 | 1. **全应用例句渲染**：详情页、翻卡页、录入预览页所有包含该词的例句立即出现暖青色高亮。<br>2. **顶栏角标**：词库总数 +1，且因默认今日到期，**待复习角标同步 +1**。<br>3. **复习干扰项池**：该词立即进入其他词的干扰项候选池。 | 若后台 `/api/lookup-word` 或 `/api/align-highlight` 失败，卡片仍保留有效基础结构，不回滚用户的收藏动作。 |
 | **L05** | 在划词浮层点击 **「取消收藏」** 或在词库中 **二次确认删除卡片** | 从本地状态 & 云端 SQLite 级联删除该卡及其 `sentence_attempts` | 1. **复习中心队列自愈**：`ReviewSession` 监听 `cards` 变化，自动从进行中的轻练/翻卡队列剔除已删卡片，防止空白卡或崩溃。<br>2. **详情弹窗**：若正打开该卡详情，自动关闭弹窗。<br>3. **全应用划词高亮**：立即移除该词在所有例句中的青色高亮。<br>4. **顶栏角标**：词库总数与待复习数同步扣减。 | 若删除后队列清空，平滑切换至批次完成态或空词库引导态。 |
 | **L06** | 在 **今日轻练** 或 **翻卡速记** 完成一张卡的 SRS 评分 | 更新 `repetition`、`interval`、`easeFactor`、`nextReviewDate`、`lastReviewedAt`、`masteryStage` | 1. **轻练下次题型路由**：`rep` 从 0→1 自动由「选词填空」升级为「意群拼句」；从 2→3 自动升级为「自由造句」；评 `again` 归零回退至「选词填空」。<br>2. **每日打卡**：首次当日评分自动触发 `streak + 1` 并同步云端。<br>3. **顶栏待复习角标**：当 `nextReviewDate > 今天` 时角标 -1。<br>4. **词库状态筛选**：达到阈值（`interval >= 21` 或 `rep >= 4`）自动从「学习中」转入「已掌握」。 | 翻卡速记中评 `again / hard` 虽立即提交 SRS，但不会计入本轮 `已掌握`，而是进入 `quiz → zh_recall` 巩固闭环。 |
-| **L07** | 在 **今日轻练** 中评为 `again（忘记了）` | 连击 Combo 归零，更新 SRS | 当前卡片自动追加至本批次队列末尾再练一次，本批次总进度分母动态顺延。 | 同一卡片在单批次内仅重排队 1 次，避免无限死循环。 |
-| **L08** | 在 **翻卡速记** 首轮评为 `again / hard` | 写入 SRS，且不加入 `flashMasteredIds` | 触发三阶段状态机：末尾追加 `quiz`（四选一）→ 完成后追加 `zh_recall`（看中想英，且禁用 `V` 发音防作弊）→ 直到 `zh_recall` 评为 `good / easy` 才算本轮掌握。 | `quiz` 最多重试至 `attempt: 2`，避免卡死在选择题阶段。 |
+| **L07** | 在 **今日轻练** 中评为 `again（忘记了）` | 连击 Combo 归零，更新 SRS | 若本轮后方仍有其他未练卡片，当前卡自动追加至批次末尾再练 1 次，分母动态顺延；若已是末卡或单卡词库，则直接结束本轮。 | 同一卡片在单批次内最多重排队 1 次且不原地重复，避免卡死。 |
+| **L08** | 在 **翻卡速记** 首轮评为 `again / hard` | 写入 SRS，且不加入 `flashMasteredIds` | 触发三阶段状态机：末尾追加 `quiz`（四选一）→ 完成后追加 `zh_recall`（看中想英，禁用 `V` 发音防作弊）→ 评为 `good / easy` 计入本轮掌握；若 `zh_recall` 连续 3 次仍为 `again / hard`，则记入 `flashDeferredIds` 自动放行并排入明日优先复习。 | 双重防死循环：`quiz` 最多 `attempt: 2`，`zh_recall` 最多 `attempt: 3`。 |
 | **L09** | 在自由造句提交 AI 批改（`POST /api/evaluate-sentence`） | 消耗 1 次实时 AI 额度；立即写入 `card.userSentences` | 1. **每日打卡**：即便未点 SRS 评分按钮，提交造句本身即触发 `triggerDailyCheckIn()`。<br>2. **词库排序**：「造句最多」排序权重即时变化。<br>3. **详情页**：立刻在「我的例句」Tab 可见（带展开 AI 批改抽屉与「加入轻练」按钮）。<br>4. **后台监控**：上报造句提交率与 Token 消耗。 | 游客若已用满 3 次实时 AI 额度，提交前拦截并弹出注册弹窗。 |
 | **L10** | 在用户菜单修改 **每日学习目标**（`flashDailyLimit` / `liteDailyLimit`） | 写入 `localStorage`（`nativeflow_review_goals_v1`） | 1. **复习中心实时重建**：`ReviewSession` 通过 `prevGoalsRef` 侦测目标变更，**立刻原地重新构建**当前翻卡/轻练队列长度，无需刷新页面。<br>2. **用户菜单进度条**：分母 `dailyGoalTarget` 即时重算，今日完成百分比实时更新。 | 输入值强校验夹逼（翻卡 1–200，轻练 1–50）。 |
 | **L11** | 在详情页点击 **「立即练习」** 或录入后点击 **「立即去练这句」** | 设置全局 `priorityReviewCardId`，关闭详情弹窗并切换 Tab 至 `review` | 强制切入 `daily_lite` 模式，并将指定卡片插队至本轮队列第 1 位（即便该卡尚未到期 `nextReviewDate > 今天`）。 | 队列消费完该优先 ID 后自动清空 `priorityReviewCardId`，避免后续切回复习 Tab 重复插队。 |
@@ -337,8 +338,10 @@ stateDiagram-v2
     Quiz1 --> Quiz2: 第 1 次答错 (重试四选一)
     Quiz2 --> ZhRecall: 完成四选一 (无论对错推进至巩固 2/2)
     ZhRecall --> Mastered: 看中想英评 good / easy (禁用 V 音频防作弊)
-    ZhRecall --> ZhRecall: 评 again / hard (继续队列末尾重练)
+    ZhRecall --> ZhRecall: 评 again / hard 且 attempt < 3 (队尾重练)
+    ZhRecall --> Deferred: 第 3 次仍 again / hard (达上限放行，记入明日重点复习)
     Mastered --> [*]
+    Deferred --> [*]
 ```
 
 #### B. 今日轻练三阶脚手架与例句反哺闭环
@@ -355,13 +358,13 @@ flowchart TD
     UserEx -.->|反哺: 之后该卡只用用户例句拼句| Chunks
 
     Cloze & Chunks & Freewrite --> Grade{SRS 掌握度评分}
-    Grade -->|again| Requeue[连击清零 + rep 归零 + 本轮末尾重练 1 次]
+    Grade -->|again| Requeue[连击清零 + rep 归零<br/>后方有卡则队尾重练 1 次 / 末卡直接结束]
     Grade -->|hard / good / easy| UpdateSRS[更新间隔与掌握阶段 + 触发当日打卡]
 ```
 
 ---
 
-## 六、全量后端 API 清单（34 个路由）
+## 六、全量后端 API 清单（35 个路由）
 
 | 业务域 | 方法与路径 | 核心用途 | 额度 / 缓存说明 |
 | :--- | :--- | :--- | :--- |
@@ -373,6 +376,7 @@ flowchart TD
 | | `POST /api/lookup-word` | 划词查词与音标释义 | 命中 `word_lookup_cache`；**永久免费不扣额度** |
 | | `POST /api/align-highlight` | 划词收藏后中文例句对应片段对齐 | 后台静默调用 |
 | | `POST /api/tts` | Edge TTS 英文朗读音频流（含前端预取） | 免费不扣 AI 额度 |
+| | `POST /api/transcribe-audio` | 自由造句语音录音转写（支持中英混说，Gemini 转写） | 免费不扣 AI 评测额度（20 次/分钟 IP 限流） |
 | **账号与同步** | `GET /api/auth/me` | 获取当前会话、用户资料与实时额度 | 游客返回 `visitorId` 额度状态 |
 | | `POST /api/auth/register` | 邮箱 + 密码 + 邀请码注册 | 校验 `invite_codes` |
 | | `POST /api/auth/login` | 邮箱 + 密码登录 | 签发 7 天 HttpOnly Cookie |

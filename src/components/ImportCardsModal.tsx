@@ -24,7 +24,8 @@ import {
   MasteryStage,
   UserSentenceRecord,
 } from '../types/card';
-import { postJson } from '../utils/api';
+import { QuotaStatus } from '../types/user';
+import { isQuotaLimitError, postJson } from '../utils/api';
 import { formatDate } from '../utils/srs';
 import { addUserExampleToCard } from '../utils/userExamples';
 
@@ -90,14 +91,20 @@ interface PostImportReport {
   summaryText: string;
   corrections: Array<{ from: string; to: string; card: ExpressionCard }>;
   unrecognized: Array<{ expression: string; card: ExpressionCard }>;
+  quotaSkippedCount?: number;
+  quotaNotice?: string | null;
+  failedBatches?: number;
 }
 
 interface ImportCardsModalProps {
   isOpen: boolean;
   existingCards: ExpressionCard[];
+  quota?: QuotaStatus | null;
   onClose: () => void;
   onCompleteImport: (result: ImportCardsResult) => void;
   onOpenCardDetail?: (card: ExpressionCard) => void;
+  onOpenAuth?: (mode?: 'login' | 'register') => void;
+  onOpenCreditPack?: (reason?: string) => void;
 }
 
 function normalizeExprKey(expr: string): string {
@@ -117,9 +124,12 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
   isOpen,
   existingCards,
+  quota = null,
   onClose,
   onCompleteImport,
   onOpenCardDetail,
+  onOpenAuth,
+  onOpenCreditPack,
 }) => {
   const [mode, setMode] = useState<'excel' | 'json'>('excel');
 
@@ -228,6 +238,19 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
 
     return { newRows, duplicateRows, duplicateWithExamples, needsEnrichCount };
   }, [parsedSheet, existingByKey]);
+
+  const isGuestMode = !quota || quota.mode === 'guest';
+  const availableBatchQuota = useMemo<number | null>(() => {
+    if (!quota) return null;
+    if (quota.mode === 'guest') return 0;
+    return Math.max(0, (quota.batchRemaining ?? 0) + (quota.paidCredits ?? 0));
+  }, [quota]);
+
+  const quotaExceedsBeforeImport =
+    autoAiEnrich &&
+    excelStats.needsEnrichCount > 0 &&
+    availableBatchQuota !== null &&
+    excelStats.needsEnrichCount > availableBatchQuota;
 
   const jsonStats = useMemo(() => {
     if (!parsedJsonCards) return null;
@@ -486,6 +509,8 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
         : [];
 
       let aiFailedBatches = 0;
+      let aiQuotaSkippedTotal = 0;
+      let aiQuotaNotice: string | null = null;
 
       if (rowsNeedingAi.length > 0) {
         const batchSize = 6;
@@ -501,6 +526,8 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
           try {
             const resp = await postJson<{
               enrichedByKey?: Record<string, EnrichedExpressionData>;
+              quotaSkippedCount?: number;
+              quotaNotice?: string | null;
             }>('/api/enrich-expressions-batch', {
               items: chunk.map((r) => ({
                 expression: r.expression,
@@ -518,9 +545,22 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
                 enrichedMap.set(normalizeExprKey(k), v);
               }
             }
-          } catch (err) {
-            console.warn('Batch AI enrich chunk warning:', err);
-            aiFailedBatches += 1;
+            if (typeof resp?.quotaSkippedCount === 'number' && resp.quotaSkippedCount > 0) {
+              aiQuotaSkippedTotal += resp.quotaSkippedCount;
+            }
+            if (resp?.quotaNotice && !aiQuotaNotice) {
+              aiQuotaNotice = resp.quotaNotice;
+            }
+          } catch (err: any) {
+            if (isQuotaLimitError(err)) {
+              aiQuotaSkippedTotal += chunk.length;
+              if (!aiQuotaNotice) {
+                aiQuotaNotice = err?.message || '批量补全未缓存词的 AI 额度已用完（命中公共缓存仍免费）。';
+              }
+            } else {
+              console.warn('Batch AI enrich chunk warning:', err);
+              aiFailedBatches += 1;
+            }
           }
 
           completed = Math.min(rowsNeedingAi.length, i + chunk.length);
@@ -742,6 +782,11 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
       if (mergedDuplicateCardsCount > 0) {
         summaryParts.push(`合并 ${mergedDuplicateCardsCount} 张已有卡片的个人例句`);
       }
+      if (aiQuotaSkippedTotal > 0) {
+        summaryParts.push(
+          `${aiQuotaSkippedTotal} 条未命中缓存词暂保留基础词条（${aiQuotaNotice || '批量 AI 额度不足，可兑换永久额度包'}）`
+        );
+      }
       if (aiFailedBatches > 0) {
         summaryParts.push(`部分表达补全超时，已先保留基础词条`);
       }
@@ -755,11 +800,19 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
         summaryText,
       });
 
-      if (spellingCorrections.length > 0 || unrecognizedItems.length > 0) {
+      if (
+        spellingCorrections.length > 0 ||
+        unrecognizedItems.length > 0 ||
+        aiQuotaSkippedTotal > 0 ||
+        aiFailedBatches > 0
+      ) {
         setImportReport({
           summaryText,
           corrections: spellingCorrections,
           unrecognized: unrecognizedItems,
+          quotaSkippedCount: aiQuotaSkippedTotal,
+          quotaNotice: aiQuotaNotice,
+          failedBatches: aiFailedBatches,
         });
         setParsedSheet(null);
       } else {
@@ -921,7 +974,7 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
           )}
 
           {importReport ? (
-            /* Post-Import Explicit Spelling Corrections & Unrecognized Review */
+            /* Post-Import Persistent Report: Quota Skips, Timeout Notices, Spelling Corrections & Unrecognized Review */
             <div className="space-y-4">
               <div className="px-4 py-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 flex items-start space-x-2.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
@@ -929,6 +982,57 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
                   {importReport.summaryText}
                 </div>
               </div>
+
+              {(importReport.quotaSkippedCount || 0) > 0 && (
+                <div className="p-4 rounded-xl bg-[#FAF6F0] dark:bg-amber-950/25 border border-amber-300/80 dark:border-amber-800/60 space-y-2.5">
+                  <div className="flex items-start space-x-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div className="space-y-1 text-xs">
+                      <div className="font-semibold text-amber-950 dark:text-amber-200">
+                        有 {importReport.quotaSkippedCount} 条未命中共享缓存的表达暂未 AI 补全
+                      </div>
+                      <p className="text-stone-600 dark:text-stone-300 leading-relaxed">
+                        {importReport.quotaNotice ||
+                          '当前未缓存词批量 AI 补全额度已用完（命中公共词库缓存仍免费不扣次数）。'}{' '}
+                        这些表达已全部安全保存为基础英文词条，不会丢失；获取额度后可在复习页或卡片详情中一键补全。
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pl-6">
+                    {isGuestMode && onOpenAuth ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuth('register')}
+                        className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        登录解锁首周 10 词/天
+                      </button>
+                    ) : !isGuestMode && onOpenCreditPack ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenCreditPack(
+                            importReport.quotaNotice ||
+                              `本次导入有 ${importReport.quotaSkippedCount} 条未缓存词因额度不足暂未补全，兑换永久额度包后可随时补全。`
+                          )
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        兑换 / 获取永久额度包
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              )}
+
+              {(importReport.failedBatches || 0) > 0 && (
+                <div className="px-4 py-3 rounded-xl bg-stone-100/80 dark:bg-stone-800/60 border border-[#EAE2D6] dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300 flex items-start space-x-2">
+                  <AlertTriangle className="w-4 h-4 text-stone-500 shrink-0 mt-0.5" />
+                  <span className="leading-relaxed">
+                    有部分批次在 AI 补全时请求超时，对应表达已先保存为基础词条，稍后可在复习页或词库详情中点「一键补全」。
+                  </span>
+                </div>
+              )}
 
               {importReport.corrections.length > 0 && (
                 <div className="space-y-2">
@@ -1300,19 +1404,80 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
                   {/* Options */}
                   <div className="space-y-2 pt-1">
                     {excelStats.needsEnrichCount > 0 && (
-                      <label className="flex items-start space-x-2.5 text-xs text-stone-700 dark:text-stone-300 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          disabled={isImporting}
-                          checked={autoAiEnrich}
-                          onChange={(e) => setAutoAiEnrich(e.target.checked)}
-                          className="mt-0.5 rounded border-stone-300 text-amber-600 focus:ring-amber-500"
-                        />
-                        <span>
-                          导入时自动调用 AI 批量补全缺失的音标、中英释义、搭配与参考例句（共{' '}
-                          <strong className="tabular-nums">{excelStats.needsEnrichCount}</strong> 条）
-                        </span>
-                      </label>
+                      <div className="space-y-2">
+                        <label className="flex items-start space-x-2.5 text-xs text-stone-700 dark:text-stone-300 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            disabled={isImporting}
+                            checked={autoAiEnrich}
+                            onChange={(e) => setAutoAiEnrich(e.target.checked)}
+                            className="mt-0.5 rounded border-stone-300 text-amber-600 focus:ring-amber-500"
+                          />
+                          <span>
+                            导入时自动调用 AI 批量补全缺失的音标、中英释义、搭配与参考例句（共{' '}
+                            <strong className="tabular-nums">{excelStats.needsEnrichCount}</strong> 条）
+                          </span>
+                        </label>
+
+                        {quotaExceedsBeforeImport && availableBatchQuota !== null && (
+                          <div className="p-3.5 rounded-xl bg-[#FAF6F0] dark:bg-amber-950/30 border border-amber-300/80 dark:border-amber-800/60 text-xs space-y-2">
+                            <div className="flex items-start space-x-2 text-amber-950 dark:text-amber-200">
+                              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                              <div className="leading-relaxed space-y-1">
+                                <div className="font-semibold">
+                                  {isGuestMode
+                                    ? `提示：游客模式暂不支持未缓存词批量 AI 补全（本次待补全 ${excelStats.needsEnrichCount} 条）`
+                                    : availableBatchQuota === 0
+                                    ? `提示：当前未缓存词 AI 补全额度为 0 条（本次待补全 ${excelStats.needsEnrichCount} 条）`
+                                    : `提示：本次待补全 ${excelStats.needsEnrichCount} 条，当前最多可 AI 补全 ${availableBatchQuota} 条未缓存词`}
+                                </div>
+                                <p className="text-[11px] text-stone-600 dark:text-stone-300">
+                                  {isGuestMode
+                                    ? '命中公共词库缓存的表达仍会免费自动补全，未命中缓存的表达将先以基础英文词条入库。登录后可享首周每日 10 个未缓存词 AI 补全。'
+                                    : availableBatchQuota === 0
+                                    ? '命中公共词库缓存的表达仍会免费自动补全，其余未命中缓存的表达将先以基础英文词条入库；您可先兑换永久额度包，或导入后再逐条补全。'
+                                    : `命中公共词库缓存的表达免费且不占额度；未命中缓存的表达最多补全 ${availableBatchQuota} 条，超出部分将先以基础英文词条入库，稍后可随时补全。`}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 pl-6">
+                              {isGuestMode && onOpenAuth ? (
+                                <button
+                                  type="button"
+                                  disabled={isImporting}
+                                  onClick={() => onOpenAuth('register')}
+                                  className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  登录解锁首周 10 词/天
+                                </button>
+                              ) : !isGuestMode && onOpenCreditPack ? (
+                                <button
+                                  type="button"
+                                  disabled={isImporting}
+                                  onClick={() =>
+                                    onOpenCreditPack(
+                                      `本次表格有 ${excelStats.needsEnrichCount} 条待 AI 补全，当前可用未缓存补全额度为 ${availableBatchQuota} 条。兑换永久额度包后可立即一次全部补全。`
+                                    )
+                                  }
+                                  className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  兑换 / 获取永久额度包
+                                </button>
+                              ) : null}
+
+                              <button
+                                type="button"
+                                disabled={isImporting}
+                                onClick={() => setAutoAiEnrich(false)}
+                                className="px-2.5 py-1 rounded-lg border border-[#DDD3C3] dark:border-stone-700 bg-[#FFFEFA] dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:bg-[#F3ECE1] dark:hover:bg-stone-800 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                先仅导入基础英文词条
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
 
                     {excelStats.duplicateWithExamples.length > 0 && (
@@ -1499,7 +1664,7 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
               onClick={handleCloseModal}
               className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
             >
-              完成
+              我知道了，完成
             </button>
           ) : (
             <>
@@ -1533,7 +1698,11 @@ export const ImportCardsModal: React.FC<ImportCardsModalProps> = ({
                       )}
                       <span>
                         {autoAiEnrich && excelStats.needsEnrichCount > 0
-                          ? `确认导入并 AI 补全 (${excelActionCount} 条)`
+                          ? quotaExceedsBeforeImport && availableBatchQuota !== null
+                            ? availableBatchQuota === 0
+                              ? `继续导入（仅公共缓存补全 · ${excelActionCount} 条）`
+                              : `继续导入（最多补全 ${availableBatchQuota} 条未缓存 · 共 ${excelActionCount} 条）`
+                            : `确认导入并 AI 补全 (${excelActionCount} 条)`
                           : `确认导入 (${excelActionCount} 条)`}
                       </span>
                     </>

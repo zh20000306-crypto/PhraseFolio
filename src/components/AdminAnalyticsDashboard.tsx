@@ -31,6 +31,8 @@ interface EndpointStat {
   promptTokens: number;
   outputTokens: number;
   totalTokens: number;
+  estimatedCostUsd?: number;
+  estimatedCostCny?: number;
 }
 
 interface ModeStat {
@@ -48,6 +50,8 @@ interface DailyTrendItem {
   aiRequests: number;
   aiErrors: number;
   totalTokens: number;
+  estimatedCostUsd?: number;
+  estimatedCostCny?: number;
   reviewStarted: number;
   reviewCompleted: number;
   sentenceSubmitted: number;
@@ -89,6 +93,10 @@ interface AnalyticsOverview {
     totalOutputTokens: number;
     totalTokens: number;
     avgTokensPerUncachedReq: number;
+    estimatedCostUsd?: number;
+    estimatedCostCny?: number;
+    avgCostCnyPerUncachedReq?: number;
+    usdToCnyRate?: number;
     endpoints: EndpointStat[];
   };
   dailyTrend: DailyTrendItem[];
@@ -105,6 +113,8 @@ interface AiRequestLogItem {
   promptTokens: number;
   outputTokens: number;
   totalTokens: number;
+  estimatedCostUsd?: number;
+  estimatedCostCny?: number;
   errorMessage: string | null;
   visitorId: string | null;
   createdAt: string;
@@ -136,7 +146,23 @@ interface BetaUserItem {
   createdAt: string;
   cardCount: number;
   sentenceCount: number;
+  paidAiCredits: number;
+  trialActive: boolean;
+  trialDaysLeft: number;
   todayAiUsed: number;
+  todayBatchUsed: number;
+  todayVoiceUsed: number;
+  todayAssistUsed?: number;
+}
+
+interface CreditCodeItem {
+  code: string;
+  credits: number;
+  maxUses: number;
+  usedCount: number;
+  note: string;
+  isActive: boolean;
+  createdAt: string;
 }
 
 interface GlobalCachedExpressionItem {
@@ -150,13 +176,24 @@ interface GlobalCachedExpressionItem {
 interface AdminBetaOverview {
   limits: {
     guestTrialLimit: number;
+    guestAssistLimit?: number;
     userDailyAiLimit: number;
+    userTrialDays?: number;
+    userTrialDailyBatchLimit?: number;
+    userTrialDailyVoiceLimit?: number;
+    userTrialDailyAssistLimit?: number;
   };
   invites: BetaInviteItem[];
+  creditCodes?: CreditCodeItem[];
   users: BetaUserItem[];
   globalCache: {
     totalCachedExpressions: number;
     totalCacheHitsSaved: number;
+    totalCachedScenarios?: number;
+    totalScenarioHitsSaved?: number;
+    totalCachedSentences?: number;
+    totalSentenceHitsSaved?: number;
+    totalCachedAlignHighlights?: number;
     topExpressions: GlobalCachedExpressionItem[];
   };
 }
@@ -172,9 +209,12 @@ const ENDPOINT_LABELS: Record<string, string> = {
   'evaluate-combo-sentence': '多词串联检验',
   'generate-combo-scenario': '多词串联出题',
   'analyze-expression': '表达卡片解析',
+  'enrich-expressions-batch': '批量导入补全',
   'analyze-sentence-words': '例句逐词拆解',
   'lookup-word': '划词词典查询',
+  'align-highlight': '中文高亮对齐',
   'generate-scenarios': '扩展场景生成',
+  'transcribe-audio': 'AI 语音转写',
   tts: 'AI 语音合成',
 };
 
@@ -204,6 +244,21 @@ function formatLatency(ms: number): string {
   if (!ms) return '0 ms';
   if (ms >= 1000) return `${(ms / 1000).toFixed(2)} s`;
   return `${ms} ms`;
+}
+
+function formatCny(val?: number): string {
+  const n = Number(val || 0);
+  if (!Number.isFinite(n) || n <= 0) return '¥0';
+  if (n < 0.01) return `¥${n.toFixed(4)}`;
+  if (n < 1) return `¥${n.toFixed(3)}`;
+  return `¥${n.toFixed(2)}`;
+}
+
+function formatUsd(val?: number): string {
+  const n = Number(val || 0);
+  if (!Number.isFinite(n) || n <= 0) return '$0';
+  if (n < 0.01) return `$${n.toFixed(4)}`;
+  return `$${n.toFixed(3)}`;
 }
 
 function formatTime(iso: string): string {
@@ -257,6 +312,15 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
   const [newInviteMaxUses, setNewInviteMaxUses] = useState('20');
   const [newInviteNote, setNewInviteNote] = useState('');
   const [creatingInvite, setCreatingInvite] = useState(false);
+
+  // Paid credit code management form state
+  const [newCreditCode, setNewCreditCode] = useState('');
+  const [newCreditAmount, setNewCreditAmount] = useState('250');
+  const [newCreditMaxUses, setNewCreditMaxUses] = useState('1');
+  const [newCreditNote, setNewCreditNote] = useState('');
+  const [creatingCreditCode, setCreatingCreditCode] = useState(false);
+  const [grantingUserId, setGrantingUserId] = useState<string | null>(null);
+
   const [betaActionError, setBetaActionError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
@@ -466,6 +530,92 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
     }
   };
 
+  const handleCreateCreditCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setBetaActionError(null);
+    setCreatingCreditCode(true);
+    try {
+      const res = await fetch('/api/admin/beta/credit-codes', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          code: newCreditCode.trim() || undefined,
+          credits: Number(newCreditAmount) || 250,
+          maxUses: Number(newCreditMaxUses) || 1,
+          note: newCreditNote.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBetaActionError(data?.error || '创建额度兑换码失败');
+        return;
+      }
+      setNewCreditCode('');
+      setNewCreditNote('');
+      await fetchDashboardData();
+    } catch {
+      setBetaActionError('网络异常，无法创建额度兑换码');
+    } finally {
+      setCreatingCreditCode(false);
+    }
+  };
+
+  const handleToggleCreditCodeActive = async (item: CreditCodeItem) => {
+    if (!token) return;
+    setBetaActionError(null);
+    try {
+      const res = await fetch(`/api/admin/beta/credit-codes/${encodeURIComponent(item.code)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ isActive: !item.isActive }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setBetaActionError(data?.error || '更新额度码状态失败');
+        return;
+      }
+      await fetchDashboardData();
+    } catch {
+      setBetaActionError('网络异常，无法更新额度码状态');
+    }
+  };
+
+  const handleGrantUserCredits = async (userId: string, credits: number) => {
+    if (!token) return;
+    setBetaActionError(null);
+    setGrantingUserId(userId);
+    try {
+      const res = await fetch(`/api/admin/beta/users/${encodeURIComponent(userId)}/credits`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ credits }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBetaActionError(data?.error || '发放永久额度失败');
+        return;
+      }
+      await fetchDashboardData();
+    } catch {
+      setBetaActionError('网络异常，无法发放永久额度');
+    } finally {
+      setGrantingUserId(null);
+    }
+  };
+
   const handleCopyInviteCode = (code: string) => {
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(code).catch(() => {});
@@ -490,6 +640,8 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
       'PromptTokens',
       'OutputTokens',
       'TotalTokens',
+      'EstimatedCostUSD',
+      'EstimatedCostCNY',
       'VisitorId',
       'ErrorMessage',
     ];
@@ -506,6 +658,8 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
         row.promptTokens,
         row.outputTokens,
         row.totalTokens,
+        row.estimatedCostUsd ?? 0,
+        row.estimatedCostCny ?? 0,
         row.visitorId || '',
         row.errorMessage || '',
       ]
@@ -543,7 +697,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
         <header className="h-14 border-b border-[#EAE2D6] dark:border-stone-800 bg-[#FFFEFA] dark:bg-stone-900 px-6 flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm text-stone-600 dark:text-stone-400">
             <span className="font-serif font-bold text-stone-900 dark:text-stone-100">
-              Parlance
+              LingoNote
             </span>
             <span aria-hidden="true">/</span>
             <span>管理员控制台</span>
@@ -693,7 +847,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
         <div className="max-w-[1360px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-sm min-w-0">
             <span className="font-serif font-bold text-stone-900 dark:text-stone-100 whitespace-nowrap shrink-0">
-              Parlance
+              LingoNote
             </span>
             <span className="text-stone-400" aria-hidden="true">
               /
@@ -851,10 +1005,10 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
 
         {activeSection === 'analytics' ? (
           <>
-        {/* 4-Column Core KPI Strip */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* 5-Column Core KPI Strip */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           {isLoadingData && !overview ? (
-            Array.from({ length: 4 }).map((_, i) => (
+            Array.from({ length: 5 }).map((_, i) => (
               <div
                 key={i}
                 className="bg-[#FFFEFA] dark:bg-stone-900 border border-[#EAE2D6] dark:border-stone-800 rounded-xl p-5 space-y-3 animate-pulse"
@@ -948,6 +1102,22 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                   {formatNumber(ai?.avgTokensPerUncachedReq || 0)} tok
                 </div>
               </div>
+
+              {/* KPI 5: Estimated AI Spend (CNY & USD) */}
+              <div className="bg-[#FFFEFA] dark:bg-stone-900 border border-amber-300/70 dark:border-amber-800/70 rounded-xl p-5 space-y-2">
+                <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400">
+                  <span>估算 AI 花费</span>
+                  <span className="font-mono tabular-nums text-amber-800 dark:text-amber-300">
+                    {formatUsd(ai?.estimatedCostUsd)}
+                  </span>
+                </div>
+                <div className="text-3xl font-bold font-mono tabular-nums text-amber-900 dark:text-amber-300">
+                  {formatCny(ai?.estimatedCostCny)}
+                </div>
+                <div className="text-xs text-stone-500 dark:text-stone-400 font-mono tabular-nums">
+                  均单次实时 {formatCny(ai?.avgCostCnyPerUncachedReq)} · 缓存命中 ¥0
+                </div>
+              </div>
             </>
           )}
         </section>
@@ -1027,7 +1197,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                     return (
                       <div
                         key={day.date}
-                        title={`${day.date} | 请求 ${day.aiRequests} 次 (失败 ${day.aiErrors}) | Tokens ${formatNumber(day.totalTokens)} | 造句提交 ${day.sentenceSubmitted}`}
+                        title={`${day.date} | 请求 ${day.aiRequests} 次 (失败 ${day.aiErrors}) | Tokens ${formatNumber(day.totalTokens)} | 预估花费 ${formatCny(day.estimatedCostCny)} | 造句提交 ${day.sentenceSubmitted}`}
                         className="flex flex-col items-center justify-end h-full gap-1 group"
                       >
                         <div className="w-full max-w-[28px] flex flex-col justify-end h-full">
@@ -1051,7 +1221,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                   })}
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400 pt-1 border-t border-[#EFE8DC] dark:border-stone-800">
-                  <span>悬停柱体查看当日请求数、报错数、Token 与造句提交明细</span>
+                  <span>悬停柱体查看当日请求数、报错数、Token、预估花费与造句提交明细</span>
                   <span className="font-mono tabular-nums">
                     峰值 {formatNumber(maxDailyRequests)} req/day
                   </span>
@@ -1069,10 +1239,10 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
         <section className="bg-[#FFFEFA] dark:bg-stone-900 border border-[#EAE2D6] dark:border-stone-800 rounded-xl overflow-hidden">
           <div className="px-5 py-3.5 border-b border-[#EAE2D6] dark:border-stone-800 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
-              分接口 AI 耗时、成功率与 Token 消耗
+              分接口 AI 耗时、成功率、Token 与估算花费
             </h2>
             <span className="text-xs text-stone-500 dark:text-stone-400 font-mono tabular-nums">
-              {ai?.endpoints.length || 0} 个活跃接口
+              {ai?.endpoints.length || 0} 个活跃接口 · 合计 {formatCny(ai?.estimatedCostCny)}
             </span>
           </div>
 
@@ -1088,7 +1258,8 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                   <th className="py-2.5 px-3 text-right font-medium">P95 耗时</th>
                   <th className="py-2.5 px-3 text-right font-medium">Prompt Tok</th>
                   <th className="py-2.5 px-3 text-right font-medium">Output Tok</th>
-                  <th className="py-2.5 px-5 text-right font-medium">Total Tok</th>
+                  <th className="py-2.5 px-3 text-right font-medium">Total Tok</th>
+                  <th className="py-2.5 px-5 text-right font-medium">估算花费</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EFE8DC] dark:divide-stone-800/80">
@@ -1137,15 +1308,18 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-stone-600 dark:text-stone-300">
                         {formatNumber(ep.outputTokens)}
                       </td>
-                      <td className="py-2.5 px-5 text-right font-mono tabular-nums font-semibold text-stone-900 dark:text-stone-100">
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-stone-900 dark:text-stone-100">
                         {formatNumber(ep.totalTokens)}
+                      </td>
+                      <td className="py-2.5 px-5 text-right font-mono tabular-nums font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                        {formatCny(ep.estimatedCostCny)}
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
                     <td
-                      colSpan={9}
+                      colSpan={10}
                       className="py-8 px-5 text-center text-xs text-stone-400 dark:text-stone-500"
                     >
                       当前时间范围内暂无 AI 接口调用记录
@@ -1154,6 +1328,9 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                 )}
               </tbody>
             </table>
+          </div>
+          <div className="px-5 py-2.5 border-t border-[#EFE8DC] dark:border-stone-800 bg-[#FAF6F0]/50 dark:bg-stone-950/30 text-[11px] text-stone-500 dark:text-stone-400">
+            参考费率估算（含思考 Token，汇率 1 USD ≈ ¥{ai?.usdToCnyRate || 7.25}）：Flash-Lite $0.25 / $1.50、Quality $0.50 / $3.00、语音转写 $0.50 / $1.50（per 1M tokens）；缓存命中与 TTS 朗读计 ¥0。
           </div>
         </section>
 
@@ -1222,6 +1399,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                   <th className="py-2.5 px-3 text-right font-medium">
                     Tokens (入/出/总)
                   </th>
+                  <th className="py-2.5 px-3 text-right font-medium">估算花费</th>
                   <th className="py-2.5 px-5 text-left font-medium">错误详情</th>
                 </tr>
               </thead>
@@ -1268,6 +1446,13 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                               row.outputTokens
                             )} / ${formatNumber(row.totalTokens)}`}
                       </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                        {row.cacheHit ? (
+                          <span className="text-stone-400">¥0</span>
+                        ) : (
+                          formatCny(row.estimatedCostCny)
+                        )}
+                      </td>
                       <td className="py-2.5 px-5 text-left text-rose-700 dark:text-rose-400 max-w-xs truncate">
                         {row.errorMessage || <span className="text-stone-300 dark:text-stone-600">—</span>}
                       </td>
@@ -1276,7 +1461,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                 ) : (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={8}
                       className="py-8 px-5 text-center text-xs text-stone-400 dark:text-stone-500"
                     >
                       当前筛选条件下暂无 AI 请求流水记录
@@ -1339,16 +1524,24 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
 
               <div className="bg-[#FFFEFA] dark:bg-stone-900 border border-[#EAE2D6] dark:border-stone-800 rounded-xl p-5 space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400">
-                  <span>公共词典缓存复用</span>
+                  <span>持久化公共缓存复用</span>
                   <span className="text-emerald-700 dark:text-emerald-400 font-medium">
                     0 Token 命中
                   </span>
                 </div>
                 <div className="text-3xl font-bold font-mono tabular-nums text-stone-900 dark:text-stone-100">
-                  {formatNumber(betaOverview?.globalCache.totalCachedExpressions || 0)}
+                  {formatNumber(
+                    (betaOverview?.globalCache.totalCachedExpressions || 0) +
+                      (betaOverview?.globalCache.totalCachedScenarios || 0) +
+                      (betaOverview?.globalCache.totalCachedSentences || 0) +
+                      (betaOverview?.globalCache.totalCachedAlignHighlights || 0)
+                  )}
                 </div>
                 <div className="text-xs text-stone-500 dark:text-stone-400 font-mono tabular-nums">
-                  累计跨用户复用省流 {formatNumber(betaOverview?.globalCache.totalCacheHitsSaved || 0)} 次
+                  词典 {formatNumber(betaOverview?.globalCache.totalCachedExpressions || 0)} · 场景{' '}
+                  {formatNumber(betaOverview?.globalCache.totalCachedScenarios || 0)} · 拆解{' '}
+                  {formatNumber(betaOverview?.globalCache.totalCachedSentences || 0)} · 省流{' '}
+                  {formatNumber(betaOverview?.globalCache.totalCacheHitsSaved || 0)} 次
                 </div>
               </div>
             </section>
@@ -1500,6 +1693,196 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
               </div>
             </section>
 
+            {/* Paid Credit-Pack Code Management Section */}
+            <section className="bg-[#FFFEFA] dark:bg-stone-900 border border-[#EAE2D6] dark:border-stone-800 rounded-xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-[#EAE2D6] dark:border-stone-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+                      AI 买断额度包兑换码管理
+                    </h2>
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                      一次性兑换永久不过期，可用于主 AI、批量未缓存补全与语音转写
+                    </p>
+                  </div>
+                  <span className="text-xs text-stone-500 dark:text-stone-400 font-mono tabular-nums">
+                    共 {(betaOverview?.creditCodes || []).length} 个兑换码
+                  </span>
+                </div>
+
+                <form
+                  onSubmit={handleCreateCreditCode}
+                  className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
+                >
+                  <div className="sm:col-span-3">
+                    <label className="block text-[11px] text-stone-500 dark:text-stone-400 mb-1">
+                      自定义兑换码（留空自动生成）
+                    </label>
+                    <input
+                      type="text"
+                      value={newCreditCode}
+                      onChange={(e) => setNewCreditCode(e.target.value.toUpperCase())}
+                      placeholder="如：PACK250-VIP"
+                      className="w-full px-3 py-1.5 rounded-lg border border-[#EAE2D6] dark:border-stone-700 bg-[#FAF6F0] dark:bg-stone-950 text-xs font-mono uppercase text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-amber-600"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] text-stone-500 dark:text-stone-400 mb-1">
+                      额度点数（次）
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100000}
+                      value={newCreditAmount}
+                      onChange={(e) => setNewCreditAmount(e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg border border-[#EAE2D6] dark:border-stone-700 bg-[#FAF6F0] dark:bg-stone-950 text-xs font-mono tabular-nums text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-amber-600"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] text-stone-500 dark:text-stone-400 mb-1">
+                      可用人数
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      value={newCreditMaxUses}
+                      onChange={(e) => setNewCreditMaxUses(e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg border border-[#EAE2D6] dark:border-stone-700 bg-[#FAF6F0] dark:bg-stone-950 text-xs font-mono tabular-nums text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-amber-600"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="block text-[11px] text-stone-500 dark:text-stone-400 mb-1">
+                      订单 / 套餐备注
+                    </label>
+                    <input
+                      type="text"
+                      value={newCreditNote}
+                      onChange={(e) => setNewCreditNote(e.target.value)}
+                      placeholder="如：¥19.9 轻享包 250次"
+                      className="w-full px-3 py-1.5 rounded-lg border border-[#EAE2D6] dark:border-stone-700 bg-[#FAF6F0] dark:bg-stone-950 text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-amber-600"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <button
+                      type="submit"
+                      disabled={creatingCreditCode}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{creatingCreditCode ? '生成中...' : '生成额度码'}</span>
+                    </button>
+                  </div>
+                </form>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500 dark:text-stone-400">
+                  <span>快捷填入套餐：</span>
+                  {[
+                    { label: '¥19.9 轻享包 · 250次', amount: '250', note: '¥19.9 轻享加油包 250次' },
+                    { label: '¥49.9 高频包 · 800次', amount: '800', note: '¥49.9 高频加油包 800次' },
+                    { label: '¥99.9 买断尊享包 · 2000次', amount: '2000', note: '¥99.9 买断尊享包 2000次' },
+                  ].map((preset) => (
+                    <button
+                      key={preset.amount}
+                      type="button"
+                      onClick={() => {
+                        setNewCreditAmount(preset.amount);
+                        setNewCreditNote(preset.note);
+                        setNewCreditMaxUses('1');
+                      }}
+                      className="px-2 py-0.5 rounded-md border border-[#EAE2D6] dark:border-stone-700 bg-[#FAF6F0] dark:bg-stone-800 hover:border-amber-500 text-stone-700 dark:text-stone-300 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#EAE2D6] dark:border-stone-800 text-stone-500 dark:text-stone-400 bg-[#FAF6F0]/70 dark:bg-stone-950/40">
+                      <th className="py-2.5 px-5 text-left font-medium">兑换码</th>
+                      <th className="py-2.5 px-3 text-right font-medium">永久额度</th>
+                      <th className="py-2.5 px-3 text-left font-medium">备注</th>
+                      <th className="py-2.5 px-3 text-right font-medium">已兑换 / 上限</th>
+                      <th className="py-2.5 px-3 text-left font-medium">状态</th>
+                      <th className="py-2.5 px-5 text-right font-medium">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EFE8DC] dark:divide-stone-800/80">
+                    {(betaOverview?.creditCodes || []).length > 0 ? (
+                      (betaOverview?.creditCodes || []).map((cc) => (
+                        <tr
+                          key={cc.code}
+                          className="hover:bg-[#FAF6F0]/60 dark:hover:bg-stone-800/40 transition-colors"
+                        >
+                          <td className="py-2.5 px-5 font-mono font-semibold text-stone-900 dark:text-stone-100 whitespace-nowrap">
+                            {cc.code}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                            +{formatNumber(cc.credits)}
+                          </td>
+                          <td className="py-2.5 px-3 text-stone-600 dark:text-stone-300 max-w-xs truncate">
+                            {cc.note || <span className="text-stone-400">—</span>}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-stone-800 dark:text-stone-200 whitespace-nowrap">
+                            {cc.usedCount} / {cc.maxUses}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <span
+                              className={
+                                cc.isActive
+                                  ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                                  : 'text-stone-400 dark:text-stone-500'
+                              }
+                            >
+                              {cc.isActive ? '可用' : '已停用'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-5 text-right whitespace-nowrap space-x-2">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyInviteCode(cc.code)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#EAE2D6] dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-[#F3ECE1] dark:hover:bg-stone-800 cursor-pointer"
+                            >
+                              {copiedCode === cc.code ? (
+                                <>
+                                  <Check className="w-3 h-3 text-emerald-600" />
+                                  <span>已复制</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  <span>复制</span>
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleCreditCodeActive(cc)}
+                              className="inline-flex items-center px-2 py-1 rounded border border-[#EAE2D6] dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-[#F3ECE1] dark:hover:bg-stone-800 cursor-pointer"
+                            >
+                              {cc.isActive ? '停用' : '启用'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="py-6 px-5 text-center text-xs text-stone-400 dark:text-stone-500"
+                        >
+                          尚未生成额度包兑换码，可在上方创建一次性买断额度码分发给付费用户
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
             {/* Registered Beta Users & Global Cache Grid */}
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               {/* Registered Beta Users */}
@@ -1517,10 +1900,10 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                     <thead>
                       <tr className="border-b border-[#EAE2D6] dark:border-stone-800 text-stone-500 dark:text-stone-400 bg-[#FAF6F0]/70 dark:bg-stone-950/40">
                         <th className="py-2.5 px-5 text-left font-medium">用户</th>
-                        <th className="py-2.5 px-3 text-left font-medium">邀请码</th>
-                        <th className="py-2.5 px-3 text-right font-medium">词卡</th>
-                        <th className="py-2.5 px-3 text-right font-medium">造句</th>
-                        <th className="py-2.5 px-5 text-right font-medium">今日 AI</th>
+                        <th className="py-2.5 px-3 text-left font-medium">阶段</th>
+                        <th className="py-2.5 px-3 text-right font-medium">今日主/批/语/词</th>
+                        <th className="py-2.5 px-3 text-right font-medium">永久额度</th>
+                        <th className="py-2.5 px-5 text-right font-medium">快捷充值</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#EFE8DC] dark:divide-stone-800/80">
@@ -1534,29 +1917,58 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                               <div className="font-medium text-stone-900 dark:text-stone-100">
                                 {u.avatar} {u.name}
                               </div>
-                              <div className="text-[11px] text-stone-400 truncate max-w-[180px]">
-                                {u.email}
+                              <div className="text-[11px] text-stone-400 truncate max-w-[170px]">
+                                {u.email} · {u.cardCount}词 / {u.sentenceCount}句
                               </div>
                             </td>
-                            <td className="py-2.5 px-3 font-mono text-[11px] text-stone-600 dark:text-stone-300 whitespace-nowrap">
-                              {u.inviteCodeUsed || '—'}
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              {u.trialActive ? (
+                                <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                                  首周剩{u.trialDaysLeft}天
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-stone-400 dark:text-stone-500">
+                                  已过首周
+                                </span>
+                              )}
                             </td>
-                            <td className="py-2.5 px-3 text-right font-mono tabular-nums text-stone-800 dark:text-stone-200">
-                              {u.cardCount}
-                            </td>
-                            <td className="py-2.5 px-3 text-right font-mono tabular-nums text-stone-800 dark:text-stone-200">
-                              {u.sentenceCount}
-                            </td>
-                            <td className="py-2.5 px-5 text-right font-mono tabular-nums whitespace-nowrap">
+                            <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap text-stone-700 dark:text-stone-300">
                               <span
                                 className={
                                   u.todayAiUsed >= (betaOverview.limits.userDailyAiLimit || 10)
                                     ? 'text-rose-700 dark:text-rose-400 font-semibold'
-                                    : 'text-stone-700 dark:text-stone-300'
+                                    : ''
                                 }
                               >
-                                {u.todayAiUsed} / {betaOverview.limits.userDailyAiLimit}
+                                {u.todayAiUsed}
                               </span>
+                              <span className="text-stone-400">/</span>
+                              <span>{u.todayBatchUsed || 0}</span>
+                              <span className="text-stone-400">/</span>
+                              <span>{u.todayVoiceUsed || 0}</span>
+                              <span className="text-stone-400">/</span>
+                              <span>{u.todayAssistUsed || 0}</span>
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                              {formatNumber(u.paidAiCredits || 0)}
+                            </td>
+                            <td className="py-2.5 px-5 text-right whitespace-nowrap space-x-1">
+                              <button
+                                type="button"
+                                disabled={grantingUserId === u.id}
+                                onClick={() => handleGrantUserCredits(u.id, 100)}
+                                className="px-2 py-0.5 rounded border border-[#EAE2D6] dark:border-stone-700 text-[11px] font-mono text-stone-700 dark:text-stone-200 hover:bg-[#F3ECE1] dark:hover:bg-stone-800 disabled:opacity-50 cursor-pointer"
+                              >
+                                +100
+                              </button>
+                              <button
+                                type="button"
+                                disabled={grantingUserId === u.id}
+                                onClick={() => handleGrantUserCredits(u.id, 300)}
+                                className="px-2 py-0.5 rounded border border-amber-300 dark:border-amber-800 text-[11px] font-mono text-amber-800 dark:text-amber-300 hover:bg-[#F6EBDA] dark:hover:bg-amber-950/40 disabled:opacity-50 cursor-pointer"
+                              >
+                                +300
+                              </button>
                             </td>
                           </tr>
                         ))

@@ -6,6 +6,19 @@ export interface QuotaStatus {
   limit: number;
   remaining: number;
   resetLabel: string;
+  // Enhanced tiering & permanent credit pack fields
+  trialActive?: boolean;
+  trialDaysLeft?: number;
+  paidCredits?: number;
+  batchUsed?: number;
+  batchLimit?: number;
+  batchRemaining?: number;
+  voiceUsed?: number;
+  voiceLimit?: number;
+  voiceRemaining?: number;
+  assistUsed?: number;
+  assistLimit?: number;
+  assistRemaining?: number;
 }
 
 export interface UserAccount {
@@ -17,6 +30,7 @@ export interface UserAccount {
   streak: number;
   lastActiveDate?: string | null;
   inviteCodeUsed?: string | null;
+  paidAiCredits?: number;
   createdAt: string;
   cards?: ExpressionCard[];
 }

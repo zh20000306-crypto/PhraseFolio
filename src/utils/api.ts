@@ -66,11 +66,20 @@ export class ApiError extends Error {
   }
 }
 
+const QUOTA_ERROR_CODES = new Set([
+  'GUEST_TRIAL_EXCEEDED',
+  'DAILY_QUOTA_EXCEEDED',
+  'GUEST_BATCH_FORBIDDEN',
+  'BATCH_QUOTA_EXCEEDED',
+  'GUEST_VOICE_FORBIDDEN',
+  'VOICE_QUOTA_EXCEEDED',
+  'GUEST_ASSIST_EXCEEDED',
+  'ASSIST_QUOTA_EXCEEDED',
+  'PAID_CREDITS_REQUIRED',
+]);
+
 export function isQuotaLimitError(err: unknown): boolean {
-  return (
-    err instanceof ApiError &&
-    (err.code === 'GUEST_TRIAL_EXCEEDED' || err.code === 'DAILY_QUOTA_EXCEEDED')
-  );
+  return err instanceof ApiError && Boolean(err.code && QUOTA_ERROR_CODES.has(err.code));
 }
 
 export async function apiRequest<T>(
@@ -173,12 +182,13 @@ export async function apiRequest<T>(
       throw new ApiError(msg, 429, 'GUEST_TRIAL_EXCEEDED');
     }
 
-    if (res.status === 429 && parsed?.code === 'DAILY_QUOTA_EXCEEDED') {
+    if (res.status === 429 && parsed?.code && QUOTA_ERROR_CODES.has(String(parsed.code))) {
+      const code = String(parsed.code);
       const msg =
         String(parsed.error || '') ||
-        '今日 10 次实时 AI 额度已用完（明日自动刷新）。';
+        '今日免费 AI 额度已用完（明日自动刷新），可兑换 AI 额度包继续使用。';
       if (parsed.quota) emitQuotaUpdated(parsed.quota);
-      throw new ApiError(msg, 429, 'DAILY_QUOTA_EXCEEDED');
+      throw new ApiError(msg, 429, code);
     }
 
     let rawErr = parsed?.error || 'AI 评测服务暂时繁忙，请稍后重试';

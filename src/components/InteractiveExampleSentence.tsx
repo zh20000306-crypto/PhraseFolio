@@ -20,7 +20,6 @@ import { WordDictionaryPopover } from './WordDictionaryPopover';
 import {
   getCachedWordLookup,
   lookupWordWithCache,
-  prefetchWordLookup,
 } from '../utils/wordLookup';
 
 interface InteractiveExampleSentenceProps {
@@ -395,15 +394,14 @@ export const InteractiveExampleSentence: React.FC<InteractiveExampleSentenceProp
     }
   }, [sentence]);
 
-  // Silently pre-warm audio & dictionary lookup for selected word/phrase so clicking "释义" or "收藏" is near-instant
+  // Silently pre-warm free audio only for selected word/phrase; dictionary lookup runs only when explicitly opened to avoid draining AI credits
   useEffect(() => {
     if (!selectedText) return;
     const timer = window.setTimeout(() => {
       prefetchEnglishAudio(selectedText, 'us', 'high');
-      prefetchWordLookup(selectedText, sentence, translation);
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [selectedText, sentence, translation]);
+  }, [selectedText]);
 
   // Position the dark floating toolbar above the selected word(s)
   const updateToolbarPosition = useCallback(() => {

@@ -22,6 +22,7 @@ interface NavbarProps {
   reviewGoals: ReviewGoals;
   onUpdateReviewGoals: (nextGoals: ReviewGoals) => void;
   onOpenAuth: (mode?: 'login' | 'register') => void;
+  onOpenCreditPack?: (reason?: string) => void;
   onUserUpdated: (user: UserAccount) => void;
   onLogout: () => void;
   onOpenAdmin?: () => void;
@@ -37,6 +38,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   reviewGoals,
   onUpdateReviewGoals,
   onOpenAuth,
+  onOpenCreditPack,
   onUserUpdated,
   onLogout,
   onOpenAdmin,
@@ -70,11 +72,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="min-w-0">
             <div className="flex items-baseline space-x-1.5">
               <span className="font-serif font-bold text-[19px] sm:text-[21px] text-stone-900 dark:text-stone-100 tracking-[-0.01em] whitespace-nowrap leading-none">
-                Parlance
+                LingoNote
               </span>
             </div>
             <p className="text-[11px] text-stone-500 dark:text-stone-400 hidden lg:block tracking-wide whitespace-nowrap mt-0.5">
-              把表达用出去 · 生活语境 · 智能复习
+              积累地道表达 · 生活语境 · 智能复习
             </p>
           </div>
         </div>
@@ -144,6 +146,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             reviewGoals={reviewGoals}
             onUpdateReviewGoals={onUpdateReviewGoals}
             onOpenAuth={onOpenAuth}
+            onOpenCreditPack={onOpenCreditPack}
             onUserUpdated={onUserUpdated}
             onLogout={onLogout}
           />

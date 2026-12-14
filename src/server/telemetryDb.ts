@@ -420,6 +420,66 @@ function calcPercentile(sortedNumbers: number[], p: number): number {
   return sortedNumbers[idx];
 }
 
+export const USD_TO_CNY_RATE = 7.25;
+
+// Reference Gemini API pricing rates (USD per 1M tokens)
+function resolveModelPricingPerMillion(
+  modelUsed: string,
+  endpoint: string,
+  cacheHit: boolean
+): { inputPer1M: number; outputPer1M: number } {
+  if (cacheHit) return { inputPer1M: 0, outputPer1M: 0 };
+  const m = String(modelUsed || "").toLowerCase();
+  const ep = String(endpoint || "").toLowerCase();
+  if (
+    ep === "tts" ||
+    m.includes("cache") ||
+    m.includes("coalesced") ||
+    m.includes("edge-tts") ||
+    m.includes("youdao")
+  ) {
+    return { inputPer1M: 0, outputPer1M: 0 };
+  }
+  if (m.includes("flash-lite") || m.includes("lite")) {
+    return { inputPer1M: 0.25, outputPer1M: 1.5 };
+  }
+  if (m.includes("transcribe")) {
+    return { inputPer1M: 0.5, outputPer1M: 1.5 };
+  }
+  if (m.includes("neon") || m.includes("pro")) {
+    return { inputPer1M: 2.0, outputPer1M: 12.0 };
+  }
+  // Quality / Flash tier (e.g., gemini-4-hydrogen, gemini-3-flash, gemini-2.5-flash)
+  return { inputPer1M: 0.5, outputPer1M: 3.0 };
+}
+
+export function estimateAiCostUsd(params: {
+  modelUsed: string;
+  endpoint: string;
+  cacheHit: boolean;
+  promptTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+}): number {
+  if (params.cacheHit) return 0;
+  const { inputPer1M, outputPer1M } = resolveModelPricingPerMillion(
+    params.modelUsed,
+    params.endpoint,
+    params.cacheHit
+  );
+  if (inputPer1M === 0 && outputPer1M === 0) return 0;
+  const prompt = Math.max(0, Number(params.promptTokens || 0));
+  const rawOutput = Math.max(0, Number(params.outputTokens || 0));
+  const total = Math.max(0, Number(params.totalTokens || 0));
+  // Thinking tokens (if present) are included in total_tokens and billed at output rate
+  const billedOutput = Math.max(rawOutput, Math.max(0, total - prompt));
+  return (prompt * inputPer1M + billedOutput * outputPer1M) / 1_000_000;
+}
+
+function roundCost(value: number): number {
+  return Number(value.toFixed(6));
+}
+
 export async function getAnalyticsOverview(range: AnalyticsRange = "7d") {
   const db = await getDb();
   const sinceIso = getRangeSinceIso(range);
@@ -534,6 +594,8 @@ export async function getAnalyticsOverview(range: AnalyticsRange = "7d") {
       aiRequests: number;
       aiErrors: number;
       totalTokens: number;
+      estimatedCostUsd: number;
+      estimatedCostCny: number;
       reviewStarted: number;
       reviewCompleted: number;
       sentenceSubmitted: number;
@@ -549,6 +611,8 @@ export async function getAnalyticsOverview(range: AnalyticsRange = "7d") {
         aiRequests: 0,
         aiErrors: 0,
         totalTokens: 0,
+        estimatedCostUsd: 0,
+        estimatedCostCny: 0,
         reviewStarted: 0,
         reviewCompleted: 0,
         sentenceSubmitted: 0,
@@ -655,6 +719,7 @@ export async function getAnalyticsOverview(range: AnalyticsRange = "7d") {
   let totalPromptTokens = 0;
   let totalOutputTokens = 0;
   let totalTokens = 0;
+  let totalEstimatedCostUsd = 0;
   const allLatencies: number[] = [];
   const uncachedLatencies: number[] = [];
 
@@ -671,6 +736,7 @@ export async function getAnalyticsOverview(range: AnalyticsRange = "7d") {
       promptTokens: number;
       outputTokens: number;
       totalTokens: number;
+      estimatedCostUsd: number;
     }
   >();
 
@@ -686,6 +752,14 @@ export async function getAnalyticsOverview(range: AnalyticsRange = "7d") {
     const pTokens = Number(row.prompt_tokens || 0);
     const oTokens = Number(row.output_tokens || 0);
     const tTokens = Number(row.total_tokens || 0);
+    const rowCostUsd = estimateAiCostUsd({
+      modelUsed: row.model_used,
+      endpoint: row.endpoint,
+      cacheHit: isCache,
+      promptTokens: pTokens,
+      outputTokens: oTokens,
+      totalTokens: tTokens,
+    });
 
     latencySum += latencyMs;
     allLatencies.push(latencyMs);
@@ -698,11 +772,14 @@ export async function getAnalyticsOverview(range: AnalyticsRange = "7d") {
     totalPromptTokens += pTokens;
     totalOutputTokens += oTokens;
     totalTokens += tTokens;
+    totalEstimatedCostUsd += rowCostUsd;
 
     const day = ensureDay(row.created_at);
     day.aiRequests += 1;
     if (!isSuccess) day.aiErrors += 1;
     day.totalTokens += tTokens;
+    day.estimatedCostUsd += rowCostUsd;
+    day.estimatedCostCny += rowCostUsd * USD_TO_CNY_RATE;
 
     let ep = endpointMap.get(row.endpoint);
     if (!ep) {
@@ -717,6 +794,7 @@ export async function getAnalyticsOverview(range: AnalyticsRange = "7d") {
         promptTokens: 0,
         outputTokens: 0,
         totalTokens: 0,
+        estimatedCostUsd: 0,
       };
       endpointMap.set(row.endpoint, ep);
     }
@@ -729,6 +807,7 @@ export async function getAnalyticsOverview(range: AnalyticsRange = "7d") {
     ep.promptTokens += pTokens;
     ep.outputTokens += oTokens;
     ep.totalTokens += tTokens;
+    ep.estimatedCostUsd += rowCostUsd;
   }
 
   allLatencies.sort((a, b) => a - b);
@@ -766,6 +845,8 @@ export async function getAnalyticsOverview(range: AnalyticsRange = "7d") {
         promptTokens: ep.promptTokens,
         outputTokens: ep.outputTokens,
         totalTokens: ep.totalTokens,
+        estimatedCostUsd: roundCost(ep.estimatedCostUsd),
+        estimatedCostCny: roundCost(ep.estimatedCostUsd * USD_TO_CNY_RATE),
       };
     })
     .sort((a, b) => b.totalRequests - a.totalRequests);
@@ -787,7 +868,14 @@ export async function getAnalyticsOverview(range: AnalyticsRange = "7d") {
 
   const dailyTrend = Array.from(dailyMap.values())
     .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(-14);
+    .slice(-14)
+    .map((d) => ({
+      ...d,
+      estimatedCostUsd: roundCost(d.estimatedCostUsd),
+      estimatedCostCny: roundCost(d.estimatedCostCny),
+    }));
+
+  const totalEstimatedCostCny = totalEstimatedCostUsd * USD_TO_CNY_RATE;
 
   return {
     range,
@@ -827,6 +915,11 @@ export async function getAnalyticsOverview(range: AnalyticsRange = "7d") {
       totalTokens,
       avgTokensPerUncachedReq:
         uncachedCount > 0 ? Math.round(totalTokens / uncachedCount) : 0,
+      estimatedCostUsd: roundCost(totalEstimatedCostUsd),
+      estimatedCostCny: roundCost(totalEstimatedCostCny),
+      avgCostCnyPerUncachedReq:
+        uncachedCount > 0 ? roundCost(totalEstimatedCostCny / uncachedCount) : 0,
+      usdToCnyRate: USD_TO_CNY_RATE,
       endpoints,
     },
     dailyTrend,
@@ -890,19 +983,35 @@ export async function getAiRequestLogs(options: {
     [...params, limit]
   );
 
-  return rows.map((r) => ({
-    id: Number(r.id),
-    endpoint: r.endpoint,
-    modelUsed: r.model_used,
-    cacheHit: Number(r.cache_hit) === 1,
-    status: r.status as "success" | "error",
-    httpStatus: Number(r.http_status),
-    latencyMs: Number(r.latency_ms),
-    promptTokens: Number(r.prompt_tokens),
-    outputTokens: Number(r.output_tokens),
-    totalTokens: Number(r.total_tokens),
-    errorMessage: r.error_message,
-    visitorId: r.visitor_id,
-    createdAt: r.created_at,
-  }));
+  return rows.map((r) => {
+    const cacheHit = Number(r.cache_hit) === 1;
+    const promptTokens = Number(r.prompt_tokens);
+    const outputTokens = Number(r.output_tokens);
+    const totalTokens = Number(r.total_tokens);
+    const costUsd = estimateAiCostUsd({
+      modelUsed: r.model_used,
+      endpoint: r.endpoint,
+      cacheHit,
+      promptTokens,
+      outputTokens,
+      totalTokens,
+    });
+    return {
+      id: Number(r.id),
+      endpoint: r.endpoint,
+      modelUsed: r.model_used,
+      cacheHit,
+      status: r.status as "success" | "error",
+      httpStatus: Number(r.http_status),
+      latencyMs: Number(r.latency_ms),
+      promptTokens,
+      outputTokens,
+      totalTokens,
+      estimatedCostUsd: roundCost(costUsd),
+      estimatedCostCny: roundCost(costUsd * USD_TO_CNY_RATE),
+      errorMessage: r.error_message,
+      visitorId: r.visitor_id,
+      createdAt: r.created_at,
+    };
+  });
 }

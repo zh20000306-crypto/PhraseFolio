@@ -27,27 +27,43 @@ import {
 } from "./src/server/telemetryDb.ts";
 import {
   checkAuthRateLimit,
+  checkBatchEnrichAllowance,
   checkCanConsumeAiQuota,
+  checkCanConsumeAssistQuota,
+  checkCanConsumeVoiceQuota,
   clearAuthFailures,
   consumeAiQuota,
+  consumeAssistQuota,
+  consumeBatchEnrichQuota,
+  consumeVoiceQuota,
+  createCreditCode,
   createInviteCode,
   deleteUserCard,
   ensureMvpTables,
   getAdminBetaOverview,
+  getCachedAlignHighlight,
+  getCachedScenarios,
+  getCachedSentenceWords,
   getCachedWordLookup,
   getGlobalCachedExpression,
   getQuotaStatus,
   getUserById,
   getUserCardsWithSentences,
+  grantUserPaidCredits,
   loginBetaUser,
   recordAuthFailure,
   recordUserStudyCheckIn,
+  redeemCreditCode,
   registerBetaUser,
   revokeUserSessionToken,
+  saveCachedAlignHighlight,
+  saveCachedScenarios,
+  saveCachedSentenceWords,
   saveCachedWordLookup,
   saveGlobalCachedExpression,
   syncLocalCardsToUser,
   updateBetaUserProfile,
+  updateCreditCode,
   updateInviteCode,
   upsertSentenceAttempt,
   upsertUserCard,
@@ -104,11 +120,18 @@ const wordLookupCache = new Map<string, any>();
 const scenariosCache = new Map<string, { text: string; keywords: string[]; starter?: string }[]>();
 const ttsCache = new Map<string, string>();
 
-// Candidate models prioritizing lowest latency (~1-2s) for interactive learning endpoints
-const CANDIDATE_MODELS = [
+// Tiered candidate models:
+// - "lite": ultra-low-cost & fastest (zero thinking tokens on Flash-Lite) for dictionary lookup, highlight alignment, scenarios, and parsing
+// - "quality": higher-reasoning Gemini 4 Flash for core freewrite sentence evaluation & native coaching
+const LITE_CANDIDATE_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-4-hydrogen",
 ];
+const QUALITY_CANDIDATE_MODELS = [
+  "gemini-4-hydrogen",
+  "gemini-3.5-flash-lite",
+];
+const CANDIDATE_MODELS = LITE_CANDIDATE_MODELS;
 
 // Helper with per-model timeout so fallback stays fast and reliable
 function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMsg: string): Promise<T> {
@@ -316,18 +339,24 @@ function extractTokenUsage(response: any) {
 async function generateContentWithRetryAndFallback(params: {
   contents: any;
   config?: any;
+  tier?: "lite" | "quality";
 }) {
+  const models = params.tier === "quality" ? QUALITY_CANDIDATE_MODELS : LITE_CANDIDATE_MODELS;
   let lastError: any = null;
-  let lastModel = CANDIDATE_MODELS[0];
+  let lastModel = models[0];
 
-  for (const model of CANDIDATE_MODELS) {
+  for (const model of models) {
     lastModel = model;
     try {
       const modelConfig = { ...(params.config || {}) };
-      if (model === "gemini-4-hydrogen" && !modelConfig.thinkingConfig) {
-        modelConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+      if (!modelConfig.thinkingConfig) {
+        if (model === "gemini-3.5-flash-lite") {
+          modelConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+        } else if (model === "gemini-4-hydrogen") {
+          modelConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+        }
       }
-      const timeoutMs = model === "gemini-3.5-flash-lite" ? 10000 : 14000;
+      const timeoutMs = model === "gemini-3.5-flash-lite" ? 10000 : 15000;
       const response = await withTimeout(
         ai.models.generateContent({
           model,
@@ -646,7 +675,30 @@ app.post("/api/generate-scenarios", async (req: Request, res: Response) => {
       });
     }
 
-    // Lightweight cached writing-inspiration aid (quota-exempt, like lookup-word & align-highlight)
+    // Persistent cross-user scenarios cache (0 Token & 0 Quota)
+    const dbCached = await getCachedScenarios(cacheKey);
+    if (dbCached && dbCached.length > 0) {
+      scenariosCache.set(cacheKey, dbCached);
+      recordAiRequestLog({
+        endpoint: "generate-scenarios",
+        modelUsed: "db-cache",
+        cacheHit: true,
+        status: "success",
+        httpStatus: 200,
+        latencyMs: Date.now() - startTime,
+        visitorId,
+      });
+      return res.json({
+        scenarios: dbCached.map((i: any) => i.text),
+        items: dbCached,
+        _cacheHit: true,
+      });
+    }
+
+    // Cache miss shares main AI quota (10/day + paid credits)
+    const quotaGate = await enforceAiQuotaOrRespond(req, res);
+    if (!quotaGate.allowed) return;
+
     const prompt = `Generate 4 vivid, concrete, EASY-TO-WRITE EVERYDAY LIFE inspiration items in Chinese to help a learner make up their OWN sentence using the English expression "${cleanExpr}"${cleanMeaning ? ` (meaning: "${cleanMeaning}")` : ""}.
 
 STRICT RULES:
@@ -659,6 +711,7 @@ STRICT RULES:
 Return strictly JSON matching the schema.`;
 
     const { response, modelUsed } = await generateContentWithRetryAndFallback({
+      tier: "lite",
       contents: prompt,
       config: {
         responseMimeType: "application/json",
@@ -709,7 +762,14 @@ Return strictly JSON matching the schema.`;
 
     if (cleanItems.length > 0) {
       scenariosCache.set(cacheKey, cleanItems);
+      void saveCachedScenarios(cacheKey, cleanExpr, cleanItems);
     }
+
+    const updatedQuota = await consumeAiQuota({
+      userId: quotaGate.userId,
+      visitorId: quotaGate.visitorId,
+      ip: quotaGate.ip,
+    });
 
     recordAiRequestLog({
       endpoint: "generate-scenarios",
@@ -726,6 +786,8 @@ Return strictly JSON matching the schema.`;
     return res.json({
       scenarios: cleanItems.map((i: any) => i.text),
       items: cleanItems,
+      _cacheHit: false,
+      _quota: updatedQuota,
     });
   } catch (error: any) {
     console.error("Error generating scenarios:", error);
@@ -764,10 +826,28 @@ app.post("/api/analyze-sentence-words", async (req: Request, res: Response) => {
         latencyMs: Date.now() - startTime,
         visitorId,
       });
-      return res.json(sentenceWordsCache.get(cacheKey));
+      return res.json({ ...sentenceWordsCache.get(cacheKey), _cacheHit: true });
     }
 
-    // Lightweight in-card reading aid: cached and exempt from main 2-trial / 5-daily AI quota
+    // Persistent cross-user sentence breakdown cache (0 Token & 0 Quota)
+    const dbCachedSentence = await getCachedSentenceWords(cacheKey);
+    if (dbCachedSentence) {
+      sentenceWordsCache.set(cacheKey, dbCachedSentence);
+      recordAiRequestLog({
+        endpoint: "analyze-sentence-words",
+        modelUsed: "db-cache",
+        cacheHit: true,
+        status: "success",
+        httpStatus: 200,
+        latencyMs: Date.now() - startTime,
+        visitorId,
+      });
+      return res.json({ ...dbCachedSentence, _cacheHit: true });
+    }
+
+    // Cache miss shares main AI quota (10/day + paid credits)
+    const quotaGate = await enforceAiQuotaOrRespond(req, res);
+    if (!quotaGate.allowed) return;
 
     const safeSentence = sentence.replace(/"/g, '\\"');
     const prompt = `Analyze this English sentence for an English language learner:
@@ -801,6 +881,7 @@ Provide a structured linguistic and phonetic breakdown in strict JSON:
 }`;
 
     const { response, modelUsed } = await generateContentWithRetryAndFallback({
+      tier: "lite",
       contents: prompt,
       config: {
         responseMimeType: "application/json",
@@ -822,6 +903,14 @@ Provide a structured linguistic and phonetic breakdown in strict JSON:
     }
 
     sentenceWordsCache.set(cacheKey, parsed);
+    void saveCachedSentenceWords(cacheKey, sentence, parsed);
+
+    const updatedQuota = await consumeAiQuota({
+      userId: quotaGate.userId,
+      visitorId: quotaGate.visitorId,
+      ip: quotaGate.ip,
+    });
+
     recordAiRequestLog({
       endpoint: "analyze-sentence-words",
       modelUsed,
@@ -834,7 +923,7 @@ Provide a structured linguistic and phonetic breakdown in strict JSON:
       totalTokens: usage.totalTokens,
       visitorId,
     });
-    return res.json(parsed);
+    return res.json({ ...parsed, _cacheHit: false, _quota: updatedQuota });
   } catch (error: any) {
     console.error("Error analyzing sentence words:", error);
     const friendlyError = parseErrorMessage(error);
@@ -854,7 +943,14 @@ Provide a structured linguistic and phonetic breakdown in strict JSON:
 
 // In-flight deduplication maps so speculative prefetch + user click share ONE single Gemini call
 const inFlightWordLookup = new Map<string, Promise<{ parsed: any; modelUsed: string; usage: ReturnType<typeof extractTokenUsage> }>>();
-const inFlightAlignHighlight = new Map<string, Promise<string>>();
+const inFlightAlignHighlight = new Map<
+  string,
+  Promise<{
+    valid: string;
+    modelUsed: string;
+    usage: { promptTokens: number; outputTokens: number; totalTokens: number };
+  }>
+>();
 // Lightweight bilingual highlight alignment cache (quota-exempt, for existing paraphrased cards)
 const alignHighlightCache = new Map<string, string>();
 
@@ -917,11 +1013,27 @@ app.post("/api/lookup-word", async (req: Request, res: Response) => {
       return res.json(persisted);
     }
 
-    // 3. Coalesce concurrent requests (e.g., speculative prefetch + immediate user tap)
+    // 3. Coalesce concurrent requests & enforce #7 assist anti-abuse / paid quota on live miss
     let pending = inFlightWordLookup.get(cacheKey);
     const isCreator = !pending;
+    let assistUserId: string | null = null;
+    const clientIp = getClientIp(req);
 
     if (!pending) {
+      assistUserId = await getOptionalUserId(req);
+      const assistCheck = await checkCanConsumeAssistQuota({
+        userId: assistUserId,
+        visitorId,
+        ip: clientIp,
+      });
+      if (!assistCheck.allowed) {
+        return res.status(429).json({
+          error: assistCheck.error,
+          code: assistCheck.code,
+          quota: assistCheck.quota,
+        });
+      }
+
       const isPhrase = cleanWord.includes(" ");
       const prompt = `Concise authoritative EN-ZH dictionary lookup for "${cleanWord}"${
         cleanContext ? ` in sentence: "${cleanContext}"` : ""
@@ -939,6 +1051,7 @@ Keep every field ultra-concise for fast rendering:
       pending = (async () => {
         const { response, modelUsed } = await generateContentWithRetryAndFallback({
           contents: prompt,
+          tier: "lite",
           config: {
             responseMimeType: "application/json",
             responseSchema: {
@@ -1008,10 +1121,9 @@ Keep every field ultra-concise for fast rendering:
             : "";
 
         if (cleanTranslation) {
-          alignHighlightCache.set(
-            `${cleanWord.toLowerCase()}:::${cleanTranslation}`,
-            parsed.zhHighlight
-          );
+          const alignKey = `${cleanWord.toLowerCase()}:::${cleanTranslation}`;
+          alignHighlightCache.set(alignKey, parsed.zhHighlight);
+          void saveCachedAlignHighlight(alignKey, parsed.zhHighlight);
         }
 
         wordLookupCache.set(cacheKey, parsed);
@@ -1025,6 +1137,14 @@ Keep every field ultra-concise for fast rendering:
     }
 
     const { parsed, modelUsed, usage } = await pending;
+    const updatedQuota = isCreator
+      ? await consumeAssistQuota({
+          userId: assistUserId,
+          visitorId,
+          ip: clientIp,
+        })
+      : undefined;
+
     recordAiRequestLog({
       endpoint: "lookup-word",
       modelUsed: isCreator ? modelUsed : "in-flight-coalesced",
@@ -1037,7 +1157,7 @@ Keep every field ultra-concise for fast rendering:
       totalTokens: isCreator ? usage.totalTokens : 0,
       visitorId,
     });
-    return res.json(parsed);
+    return res.json(updatedQuota ? { ...parsed, _quota: updatedQuota } : parsed);
   } catch (error: any) {
     console.error("Error looking up word:", error);
     const friendlyError = parseErrorMessage(error);
@@ -1056,6 +1176,8 @@ Keep every field ultra-concise for fast rendering:
 });
 
 app.post("/api/align-highlight", async (req: Request, res: Response) => {
+  const startTime = Date.now();
+  const visitorId = getVisitorId(req);
   try {
     const { expression, en, zh } = req.body || {};
     if (
@@ -1072,18 +1194,63 @@ app.post("/api/align-highlight", async (req: Request, res: Response) => {
     const cleanZh = zh.trim().slice(0, 300);
     const cacheKey = `${cleanExpr.toLowerCase()}:::${cleanZh}`;
 
+    // 1. Hot in-memory cache (0 token, 0 quota)
     if (alignHighlightCache.has(cacheKey)) {
+      recordAiRequestLog({
+        endpoint: "align-highlight",
+        modelUsed: "memory-cache",
+        cacheHit: true,
+        status: "success",
+        httpStatus: 200,
+        latencyMs: Date.now() - startTime,
+        visitorId,
+      });
       return res.json({ zhHighlight: alignHighlightCache.get(cacheKey) || "" });
     }
 
+    // 2. Persistent cross-user DB cache (0 token, 0 quota)
+    const persistedHighlight = await getCachedAlignHighlight(cacheKey);
+    if (persistedHighlight !== null) {
+      alignHighlightCache.set(cacheKey, persistedHighlight);
+      recordAiRequestLog({
+        endpoint: "align-highlight",
+        modelUsed: "sqlite-cache",
+        cacheHit: true,
+        status: "success",
+        httpStatus: 200,
+        latencyMs: Date.now() - startTime,
+        visitorId,
+      });
+      return res.json({ zhHighlight: persistedHighlight });
+    }
+
     let pending = inFlightAlignHighlight.get(cacheKey);
+    const isCreator = !pending;
+    let assistUserId: string | null = null;
+    const clientIp = getClientIp(req);
+
     if (!pending) {
+      assistUserId = await getOptionalUserId(req);
+      const assistCheck = await checkCanConsumeAssistQuota({
+        userId: assistUserId,
+        visitorId,
+        ip: clientIp,
+      });
+      if (!assistCheck.allowed) {
+        return res.status(429).json({
+          error: assistCheck.error,
+          code: assistCheck.code,
+          quota: assistCheck.quota,
+        });
+      }
+
       const prompt = `Extract the EXACT contiguous Chinese substring from "${cleanZh}" matching "${cleanExpr}" in "${cleanEn}".
 Copy verbatim (1-10 chars, no trailing punctuation), or "" if none.`;
 
       pending = (async () => {
-        const { response } = await generateContentWithRetryAndFallback({
+        const { response, modelUsed } = await generateContentWithRetryAndFallback({
           contents: prompt,
+          tier: "lite",
           config: {
             responseMimeType: "application/json",
             responseSchema: {
@@ -1097,6 +1264,7 @@ Copy verbatim (1-10 chars, no trailing punctuation), or "" if none.`;
         });
 
         const parsed = JSON.parse(extractJsonText(response.text));
+        const usage = extractTokenUsage(response);
         const candidate =
           typeof parsed?.zhHighlight === "string"
             ? parsed.zhHighlight
@@ -1105,7 +1273,8 @@ Copy verbatim (1-10 chars, no trailing punctuation), or "" if none.`;
             : "";
         const valid = candidate && cleanZh.includes(candidate) ? candidate : "";
         alignHighlightCache.set(cacheKey, valid);
-        return valid;
+        void saveCachedAlignHighlight(cacheKey, valid);
+        return { valid, modelUsed, usage };
       })().finally(() => {
         inFlightAlignHighlight.delete(cacheKey);
       });
@@ -1113,8 +1282,31 @@ Copy verbatim (1-10 chars, no trailing punctuation), or "" if none.`;
       inFlightAlignHighlight.set(cacheKey, pending);
     }
 
-    const valid = await pending;
-    return res.json({ zhHighlight: valid });
+    const { valid, modelUsed, usage } = await pending;
+    const updatedQuota = isCreator
+      ? await consumeAssistQuota({
+          userId: assistUserId,
+          visitorId,
+          ip: clientIp,
+        })
+      : undefined;
+
+    recordAiRequestLog({
+      endpoint: "align-highlight",
+      modelUsed: isCreator ? modelUsed : "in-flight-coalesced",
+      cacheHit: !isCreator,
+      status: "success",
+      httpStatus: 200,
+      latencyMs: Date.now() - startTime,
+      promptTokens: isCreator ? usage.promptTokens : 0,
+      outputTokens: isCreator ? usage.outputTokens : 0,
+      totalTokens: isCreator ? usage.totalTokens : 0,
+      visitorId,
+    });
+
+    return res.json(
+      updatedQuota ? { zhHighlight: valid, _quota: updatedQuota } : { zhHighlight: valid }
+    );
   } catch (err) {
     console.warn("Align highlight warning:", err);
     return res.json({ zhHighlight: "" });
@@ -1493,6 +1685,7 @@ CRITICAL INSTRUCTION - TARGET EXPRESSION MUST BE PRESERVED AND MEANING MUST BE C
 Return ONLY valid JSON matching the schema.`;
 
     const { response, modelUsed } = await generateContentWithRetryAndFallback({
+      tier: "quality",
       contents: prompt,
       config: {
         responseMimeType: "application/json",
@@ -2087,6 +2280,87 @@ app.patch("/api/admin/beta/invites/:code", requireAdmin, async (req: Request, re
   }
 });
 
+// Paid AI credit-pack redemption (authenticated users) + Admin credit-code management
+app.post("/api/redeem-credits", requireUser, async (req: Request, res: Response) => {
+  try {
+    const ip = getClientIp(req);
+    const rl = checkAuthRateLimit(`redeem:${ip}`);
+    if (!rl.allowed) {
+      return res.status(429).json({
+        error: `兑换尝试过于频繁，请 ${rl.retryAfterSeconds} 秒后再试`,
+      });
+    }
+    const userId = String((req as any).userId);
+    const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+    const result = await redeemCreditCode({ userId, code });
+    if (!result.ok) {
+      recordAuthFailure(`redeem:${ip}`);
+      return res.status(result.status || 400).json({ error: result.error });
+    }
+    clearAuthFailures(`redeem:${ip}`);
+    return res.json({
+      ok: true,
+      creditsAdded: result.creditsAdded,
+      quota: result.quota,
+    });
+  } catch (err) {
+    console.error("Error redeeming credit code:", err);
+    return res.status(500).json({ error: "兑换 AI 额度失败，请稍后重试" });
+  }
+});
+
+app.post("/api/admin/beta/credit-codes", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { code, credits, maxUses, note } = req.body || {};
+    const result = await createCreditCode({
+      code: typeof code === "string" ? code : undefined,
+      credits: typeof credits === "number" ? credits : Number(credits) || 300,
+      maxUses: typeof maxUses === "number" ? maxUses : Number(maxUses) || 1,
+      note: typeof note === "string" ? note : "",
+    });
+    if (!result.ok) {
+      return res.status(400).json({ error: result.error });
+    }
+    return res.status(201).json({ creditCode: result.creditCode });
+  } catch (err) {
+    console.error("Error creating credit code:", err);
+    return res.status(500).json({ error: "创建 AI 额度兑换码失败" });
+  }
+});
+
+app.patch("/api/admin/beta/credit-codes/:code", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const code = String(req.params.code || "").trim();
+    const { isActive, maxUses } = req.body || {};
+    const ok = await updateCreditCode(code, {
+      isActive: typeof isActive === "boolean" ? isActive : undefined,
+      maxUses: typeof maxUses === "number" ? maxUses : undefined,
+    });
+    if (!ok) {
+      return res.status(404).json({ error: "额度兑换码不存在" });
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("Error updating credit code:", err);
+    return res.status(500).json({ error: "更新额度兑换码失败" });
+  }
+});
+
+app.post("/api/admin/beta/users/:userId/credits", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const userId = String(req.params.userId || "").trim();
+    const credits = Number(req.body?.credits || 0);
+    const result = await grantUserPaidCredits(userId, credits);
+    if (!result.ok) {
+      return res.status(400).json({ error: result.error });
+    }
+    return res.json({ ok: true, paidAiCredits: result.paidAiCredits });
+  } catch (err) {
+    console.error("Error granting user credits:", err);
+    return res.status(500).json({ error: "发放用户额度失败" });
+  }
+});
+
 // ============================================================================
 // Styled Excel (.xlsx) Export, Standard Import Template, Parser & AI Batch Enrich
 // ============================================================================
@@ -2218,25 +2492,59 @@ app.post("/api/enrich-expressions-batch", async (req: Request, res: Response) =>
     }
 
     let generatedCount = 0;
-    if (uncachedItems.length > 0) {
-      const itemListText = uncachedItems
-        .map((it, idx) => {
-          const hints: string[] = [];
-          if (it.chineseMeaning) hints.push(`user meaning hint: "${it.chineseMeaning}"`);
-          if (it.register) hints.push(`category hint: "${it.register}"`);
-          if (it.examplesToTranslate.length > 0) {
-            hints.push(
-              `user English sentences to translate into natural Chinese (DO NOT modify the English): ${JSON.stringify(
-                it.examplesToTranslate
-              )}`
-            );
-          }
-          return `${idx + 1}. "${it.expression}"${hints.length ? ` (${hints.join("; ")})` : ""}`;
-        })
-        .join("\n");
+    let quotaSkippedCount = 0;
+    let quotaNotice: string | undefined;
+    let quotaCode: string | undefined;
+    let latestQuota: any = undefined;
 
-      const prompt = `Act as an expert bilingual lexicographer (Oxford/Collins & 不背单词).
-Enrich ALL ${uncachedItems.length} English expressions below in ONE structured JSON response.
+    if (uncachedItems.length > 0) {
+      const userId = await getOptionalUserId(req);
+      const clientIp = getClientIp(req);
+      const allowance = await checkBatchEnrichAllowance({
+        userId,
+        visitorId,
+        ip: clientIp,
+        requestedUncachedCount: uncachedItems.length,
+      });
+
+      if (!allowance.allowed) {
+        if (cachedCount === 0) {
+          return res.status(429).json({
+            error: allowance.error,
+            code: allowance.code,
+            quota: allowance.quota,
+          });
+        }
+        quotaSkippedCount = uncachedItems.length;
+        quotaNotice = allowance.error;
+        quotaCode = allowance.code;
+        latestQuota = allowance.quota;
+      } else {
+        const itemsToGenerate = uncachedItems.slice(0, allowance.allowedCount);
+        quotaSkippedCount = uncachedItems.length - itemsToGenerate.length;
+        if (quotaSkippedCount > 0) {
+          quotaNotice = `本次已按剩余额度补全 ${itemsToGenerate.length} 个未缓存新词，另有 ${quotaSkippedCount} 个新词因额度已满暂保留原文入库（命中共享词库的新词均免费）。`;
+          quotaCode = allowance.quota.trialActive ? "BATCH_QUOTA_EXCEEDED" : "PAID_CREDITS_REQUIRED";
+        }
+
+        const itemListText = itemsToGenerate
+          .map((it, idx) => {
+            const hints: string[] = [];
+            if (it.chineseMeaning) hints.push(`user meaning hint: "${it.chineseMeaning}"`);
+            if (it.register) hints.push(`category hint: "${it.register}"`);
+            if (it.examplesToTranslate.length > 0) {
+              hints.push(
+                `user English sentences to translate into natural Chinese (DO NOT modify the English): ${JSON.stringify(
+                  it.examplesToTranslate
+                )}`
+              );
+            }
+            return `${idx + 1}. "${it.expression}"${hints.length ? ` (${hints.join("; ")})` : ""}`;
+          })
+          .join("\n");
+
+        const prompt = `Act as an expert bilingual lexicographer (Oxford/Collins & 不背单词).
+Enrich ALL ${itemsToGenerate.length} English expressions below in ONE structured JSON response.
 
 Expressions to enrich:
 ${itemListText}
@@ -2260,8 +2568,9 @@ For EACH expression (keep exact input order, and set "inputExpression" to the ex
 - translatedExamples: ONLY when "user English sentences to translate" are provided for that item, return an array of { en, zh, zhHighlight } in the EXACT same order where "en" is copied verbatim (never rewritten), "zh" is a natural, accurate Chinese translation of that exact English sentence, and "zhHighlight" is the exact contiguous Chinese substring in "zh" corresponding to the target expression (or "" if not present). If none were provided, return [].
 - memoryHook: 1 concise memorable Chinese memory hook`;
 
-      const { response, modelUsed } = await generateContentWithRetryAndFallback({
-        contents: prompt,
+        const { response, modelUsed } = await generateContentWithRetryAndFallback({
+          tier: "lite",
+          contents: prompt,
         config: {
           responseMimeType: "application/json",
           responseSchema: {
@@ -2348,7 +2657,7 @@ For EACH expression (keep exact input order, and set "inputExpression" to the ex
 
       for (let idx = 0; idx < returnedList.length; idx += 1) {
         const entry = returnedList[idx];
-        const fallbackInput = uncachedItems[idx]?.expression || entry?.expression || "";
+        const fallbackInput = itemsToGenerate[idx]?.expression || entry?.expression || "";
         const lookupKey = String(entry?.inputExpression || fallbackInput)
           .trim()
           .toLowerCase()
@@ -2478,18 +2787,26 @@ For EACH expression (keep exact input order, and set "inputExpression" to the ex
         generatedCount += 1;
       }
 
-      recordAiRequestLog({
-        endpoint: "enrich-expressions-batch",
-        modelUsed,
-        cacheHit: false,
-        status: "success",
-        httpStatus: 200,
-        latencyMs: Date.now() - startTime,
-        promptTokens: usage.promptTokens,
-        outputTokens: usage.outputTokens,
-        totalTokens: usage.totalTokens,
-        visitorId,
-      });
+        if (userId && itemsToGenerate.length > 0) {
+          latestQuota = await consumeBatchEnrichQuota({
+            userId,
+            count: itemsToGenerate.length,
+          });
+        }
+
+        recordAiRequestLog({
+          endpoint: "enrich-expressions-batch",
+          modelUsed,
+          cacheHit: false,
+          status: "success",
+          httpStatus: 200,
+          latencyMs: Date.now() - startTime,
+          promptTokens: usage.promptTokens,
+          outputTokens: usage.outputTokens,
+          totalTokens: usage.totalTokens,
+          visitorId,
+        });
+      }
     } else {
       recordAiRequestLog({
         endpoint: "enrich-expressions-batch",
@@ -2511,6 +2828,10 @@ For EACH expression (keep exact input order, and set "inputExpression" to the ex
       enrichedByKey,
       cachedCount,
       generatedCount,
+      quotaSkippedCount,
+      ...(quotaNotice ? { quotaNotice } : {}),
+      ...(quotaCode ? { quotaCode } : {}),
+      ...(latestQuota ? { _quota: latestQuota } : {}),
     });
   } catch (error: any) {
     console.error("Error batch enriching expressions:", error);
@@ -2600,6 +2921,22 @@ app.post("/api/transcribe-audio", async (req: Request, res: Response) => {
       return res.status(503).json({ error: "语音转写服务暂未配置，请先直接键盘输入。" });
     }
 
+    // #6 Voice Transcription Quota Gate:
+    // Guest: forbidden (0); Registered User: 10/day during first 7 days, paid credits thereafter
+    const voiceUserId = await getOptionalUserId(req);
+    const voiceCheck = await checkCanConsumeVoiceQuota({
+      userId: voiceUserId,
+      visitorId,
+      ip: clientIp,
+    });
+    if (!voiceCheck.allowed) {
+      return res.status(429).json({
+        error: voiceCheck.error,
+        code: voiceCheck.code,
+        quota: voiceCheck.quota,
+      });
+    }
+
     const expressionHint = targetExpression
       ? ` The learner is practicing the English expression "${targetExpression}".`
       : "";
@@ -2647,6 +2984,10 @@ app.post("/api/transcribe-audio", async (req: Request, res: Response) => {
       .replace(/^```[\w-]*\s*|\s*```$/g, "")
       .trim();
 
+    const updatedVoiceQuota = voiceUserId
+      ? await consumeVoiceQuota({ userId: voiceUserId })
+      : undefined;
+
     const usage = response.usageMetadata;
     recordAiRequestLog({
       endpoint: "transcribe-audio",
@@ -2661,7 +3002,10 @@ app.post("/api/transcribe-audio", async (req: Request, res: Response) => {
       visitorId,
     });
 
-    return res.json({ text: cleanedText });
+    return res.json({
+      text: cleanedText,
+      ...(updatedVoiceQuota ? { _quota: updatedVoiceQuota } : {}),
+    });
   } catch (error: any) {
     console.error("Error transcribing audio:", error);
     const friendlyError = parseErrorMessage(error);

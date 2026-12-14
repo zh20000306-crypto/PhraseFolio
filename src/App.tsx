@@ -16,6 +16,7 @@ import type { ImportCardsResult } from './components/ImportCardsModal';
 import { AddExpressionView } from './components/AddExpressionView';
 import { CardDetailModal } from './components/CardDetailModal';
 import { AuthModal } from './components/AuthModal';
+import { CreditPackModal } from './components/CreditPackModal';
 import { AdminAnalyticsDashboard } from './components/AdminAnalyticsDashboard';
 import { applyDailyCheckIn, formatDate, getEffectiveStreak } from './utils/srs';
 import { normalizeEnglishPhrase } from './utils/highlightMatcher';
@@ -169,11 +170,18 @@ export default function App() {
     ? cards.find((c) => c.id === activeDetailCardId) || null
     : null;
 
-  // Auth modal state
+  // Auth modal & permanent credit-pack modal state
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [isCreditPackModalOpen, setIsCreditPackModalOpen] = useState(false);
+  const [creditPackReason, setCreditPackReason] = useState<string | null>(null);
   const [syncToast, setSyncToast] = useState<string | null>(null);
+
+  const openCreditPackModal = useCallback((reason?: string) => {
+    setCreditPackReason(reason || null);
+    setIsCreditPackModalOpen(true);
+  }, []);
 
   // Hidden admin-only console state (session token strictly held in React memory)
   const checkAdminUrlTrigger = () => {
@@ -233,10 +241,11 @@ export default function App() {
     };
   }, []);
 
-  // Auto-dismiss brief sync toast
+  // Auto-dismiss brief sync toast (longer duration for detailed import notices so users can read them)
   useEffect(() => {
     if (!syncToast) return;
-    const timer = setTimeout(() => setSyncToast(null), 4500);
+    const durationMs = syncToast.length > 35 ? 10000 : 5500;
+    const timer = setTimeout(() => setSyncToast(null), durationMs);
     return () => clearTimeout(timer);
   }, [syncToast]);
 
@@ -827,6 +836,7 @@ export default function App() {
           setAuthModalMode(mode || 'login');
           setIsAuthModalOpen(true);
         }}
+        onOpenCreditPack={openCreditPackModal}
         onUserUpdated={(updated) => setCurrentUser(updated)}
         onLogout={handleLogout}
         onOpenAdmin={handleOpenAdmin}
@@ -869,6 +879,7 @@ export default function App() {
               setAuthModalMode(mode || 'register');
               setIsAuthModalOpen(true);
             }}
+            onOpenCreditPack={openCreditPackModal}
             priorityCardId={priorityReviewCardId}
             onPriorityCardConsumed={() => setPriorityReviewCardId(null)}
             reviewGoals={reviewGoals}
@@ -878,6 +889,7 @@ export default function App() {
         {currentTab === 'library' && (
           <CardsLibrary
             cards={cards}
+            quota={quota}
             onSelectCard={(c) => setActiveDetailCardId(c.id)}
             onDeleteCard={handleDeleteCard}
             onRemoveStarterCards={handleRemoveStarterCards}
@@ -885,6 +897,12 @@ export default function App() {
             onLoadStarterCards={handleLoadStarterCards}
             onImportCards={handleImportCards}
             onNavigateToAdd={() => setCurrentTab('add')}
+            onOpenAuth={(mode) => {
+              setAuthNotice(null);
+              setAuthModalMode(mode || 'register');
+              setIsAuthModalOpen(true);
+            }}
+            onOpenCreditPack={openCreditPackModal}
           />
         )}
 
@@ -902,6 +920,7 @@ export default function App() {
               setAuthModalMode(mode || 'register');
               setIsAuthModalOpen(true);
             }}
+            onOpenCreditPack={openCreditPackModal}
           />
         )}
       </main>
@@ -911,9 +930,9 @@ export default function App() {
         <div className="max-w-6xl mx-auto flex items-center justify-center">
           <div className="flex items-center space-x-2">
             <span className="font-serif font-bold text-stone-800 dark:text-stone-200 tracking-tight">
-              Parlance
+              LingoNote
             </span>
-            <span>· 把表达用出去 · 地道生活语境与艾宾浩斯智能复习</span>
+            <span>· 积累地道表达 · 地道生活语境与艾宾浩斯智能复习</span>
             {currentUser && (
               <span className="hidden sm:inline-flex items-center space-x-1 text-emerald-700 dark:text-emerald-400">
                 <Cloud className="w-3 h-3" />
@@ -947,6 +966,21 @@ export default function App() {
         onAuthSuccess={handleAuthSuccess}
         initialMode={authModalMode}
         noticeMessage={authNotice}
+      />
+
+      {/* Permanent AI Credit Pack & Self-Service Redemption Modal */}
+      <CreditPackModal
+        isOpen={isCreditPackModalOpen}
+        onClose={() => {
+          setIsCreditPackModalOpen(false);
+          setCreditPackReason(null);
+        }}
+        user={currentUser}
+        quota={quota}
+        reasonMessage={creditPackReason}
+        onRedeemSuccess={(creditsAdded) => {
+          setSyncToast(`永久额度包兑换成功：+${creditsAdded} 次 AI 额度已到账！`);
+        }}
       />
     </div>
   );

@@ -219,7 +219,7 @@ export async function buildExportWorkbookBuffer(
   cards: ExpressionCard[]
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Parlance";
+  workbook.creator = "LingoNote";
   workbook.created = new Date();
   workbook.modified = new Date();
 
@@ -504,7 +504,7 @@ export async function buildExportWorkbookBuffer(
 
 export async function buildTemplateWorkbookBuffer(): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Parlance";
+  workbook.creator = "LingoNote";
   workbook.created = new Date();
 
   // Sheet 1: 批量导入表 (5 concise columns, only col 1 required)
