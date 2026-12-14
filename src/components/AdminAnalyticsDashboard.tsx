@@ -697,7 +697,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
         <header className="h-14 border-b border-[#EAE2D6] dark:border-stone-800 bg-[#FFFEFA] dark:bg-stone-900 px-6 flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm text-stone-600 dark:text-stone-400">
             <span className="font-serif font-bold text-stone-900 dark:text-stone-100">
-              LingoNote
+              PhraseFolio
             </span>
             <span aria-hidden="true">/</span>
             <span>管理员控制台</span>
@@ -847,7 +847,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
         <div className="max-w-[1360px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-sm min-w-0">
             <span className="font-serif font-bold text-stone-900 dark:text-stone-100 whitespace-nowrap shrink-0">
-              LingoNote
+              PhraseFolio
             </span>
             <span className="text-stone-400" aria-hidden="true">
               /

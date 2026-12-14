@@ -930,7 +930,7 @@ export default function App() {
         <div className="max-w-6xl mx-auto flex items-center justify-center">
           <div className="flex items-center space-x-2">
             <span className="font-serif font-bold text-stone-800 dark:text-stone-200 tracking-tight">
-              LingoNote
+              PhraseFolio
             </span>
             <span>· 积累地道表达 · 地道生活语境与艾宾浩斯智能复习</span>
             {currentUser && (

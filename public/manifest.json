@@ -1,6 +1,6 @@
 {
-  "name": "LingoNote - 地道英语表达语料本与智能复习",
-  "short_name": "LingoNote",
+  "name": "PhraseFolio - 地道英语表达语料本与智能复习",
+  "short_name": "PhraseFolio",
   "description": "输入英语表达自动生成地道卡片、AI智能造句批改与艾宾浩斯智能定时复习",
   "start_url": "/",
   "display": "standalone",

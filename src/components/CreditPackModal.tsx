@@ -130,7 +130,7 @@ export const CreditPackModal: React.FC<CreditPackModalProps> = ({
   const handleCopyOrderInfo = async () => {
     const emailText = user?.email || '未登录账号';
     const orderSnippet = [
-      '【LingoNote AI 永久额度包】',
+      '【PhraseFolio AI 永久额度包】',
       `意向套餐：${selectedPlan.name}（${selectedPlan.price} / ${selectedPlan.credits} 次永久额度）`,
       `注册邮箱：${emailText}`,
     ].join('\n');

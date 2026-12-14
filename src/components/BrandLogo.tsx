@@ -15,7 +15,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ className = 'w-9 h-9' }) =
     >
       <defs>
         <linearGradient
-          id="lingonote-bg"
+          id="phrasefolio-bg"
           x1="8"
           y1="4"
           x2="56"
@@ -26,7 +26,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ className = 'w-9 h-9' }) =
           <stop offset="100%" stopColor="#161311" />
         </linearGradient>
         <linearGradient
-          id="lingonote-page"
+          id="phrasefolio-page"
           x1="15"
           y1="13"
           x2="48"
@@ -37,7 +37,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ className = 'w-9 h-9' }) =
           <stop offset="100%" stopColor="#F5ECE0" />
         </linearGradient>
         <linearGradient
-          id="lingonote-ribbon"
+          id="phrasefolio-ribbon"
           x1="36"
           y1="10"
           x2="44"
@@ -50,7 +50,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ className = 'w-9 h-9' }) =
       </defs>
 
       {/* Deep warm-espresso squircle seal */}
-      <rect width="64" height="64" rx="16" fill="url(#lingonote-bg)" />
+      <rect width="64" height="64" rx="16" fill="url(#phrasefolio-bg)" />
       <rect
         x="1"
         y="1"
@@ -80,7 +80,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ className = 'w-9 h-9' }) =
         width="33.5"
         height="38"
         rx="6"
-        fill="url(#lingonote-page)"
+        fill="url(#phrasefolio-page)"
       />
 
       {/* Bound notebook left spine */}
@@ -100,7 +100,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ className = 'w-9 h-9' }) =
       {/* Signature amber bookmark ribbon */}
       <path
         d="M35.5 10.5H43.5V26.2C43.5 26.85 42.74 27.2 42.24 26.78L39.5 24.45L36.76 26.78C36.26 27.2 35.5 26.85 35.5 26.2V10.5Z"
-        fill="url(#lingonote-ribbon)"
+        fill="url(#phrasefolio-ribbon)"
       />
 
       {/* Highlighted target idiom bar + editorial note strokes */}
