@@ -107,6 +107,8 @@ export interface SentenceEvaluationResult {
   userZhHighlight?: string;
   nativeZhTranslation?: string;
   nativeZhHighlight?: string;
+  _pointsCharged?: number;
+  _usedFallbackModel?: boolean;
 }
 
 export interface ComboScenario {

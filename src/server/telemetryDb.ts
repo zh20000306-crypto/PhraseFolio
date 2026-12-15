@@ -441,16 +441,19 @@ function resolveModelPricingPerMillion(
     return { inputPer1M: 0, outputPer1M: 0 };
   }
   if (m.includes("flash-lite") || m.includes("lite")) {
-    return { inputPer1M: 0.25, outputPer1M: 1.5 };
+    return { inputPer1M: 0.3, outputPer1M: 2.5 };
   }
   if (m.includes("transcribe")) {
-    return { inputPer1M: 0.5, outputPer1M: 1.5 };
+    return { inputPer1M: 2.0, outputPer1M: 12.0 };
+  }
+  if (m.includes("3.6-flash") || m.includes("3.8-flash")) {
+    return { inputPer1M: 0.75, outputPer1M: 3.75 };
   }
   if (m.includes("neon") || m.includes("pro")) {
     return { inputPer1M: 2.0, outputPer1M: 12.0 };
   }
-  // Quality / Flash tier (e.g., gemini-4-hydrogen, gemini-3-flash, gemini-2.5-flash)
-  return { inputPer1M: 0.5, outputPer1M: 3.0 };
+  // Quality tier: gemini-4-hydrogen ($1.50 input / $7.50 output incl. thinking tokens)
+  return { inputPer1M: 1.5, outputPer1M: 7.5 };
 }
 
 export function estimateAiCostUsd(params: {

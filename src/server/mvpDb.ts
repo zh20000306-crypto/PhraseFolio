@@ -10,6 +10,7 @@ export const USER_TRIAL_DAILY_BATCH_LIMIT = 10;
 export const USER_TRIAL_DAILY_VOICE_LIMIT = 10;
 export const USER_TRIAL_DAILY_ASSIST_LIMIT = 20;
 export const USER_DAILY_ASSIST_LIMIT = 10;
+export const FREEWRITE_EVAL_POINT_COST = 2;
 export const DEFAULT_SEED_INVITE_CODE = "NATIVEFLOW-BETA";
 
 export interface ServerUserProfile {
@@ -729,7 +730,7 @@ export async function getQuotaStatus(params: {
       remaining: Math.max(0, mainLimit - used),
       resetLabel: trialActive
         ? "首周体验每日 00:00 UTC 自动刷新"
-        : "7 天体验期已结束，使用永久额度包扣次",
+        : "7 天体验期已结束，使用永久额度包扣点",
       trialActive,
       trialDaysLeft,
       paidCredits,
@@ -783,6 +784,7 @@ export async function checkCanConsumeAiQuota(params: {
   userId?: string | null;
   visitorId?: string | null;
   ip?: string | null;
+  cost?: number;
 }): Promise<
   | { allowed: true; quota: QuotaStatus; source: "daily" | "paid" | "guest" }
   | {
@@ -793,28 +795,36 @@ export async function checkCanConsumeAiQuota(params: {
     }
 > {
   const quota = await getQuotaStatus(params);
-  if (quota.remaining > 0) {
-    return { allowed: true, quota, source: quota.mode === "guest" ? "guest" : "daily" };
-  }
-
-  if (quota.mode === "user" && quota.paidCredits > 0) {
-    return { allowed: true, quota, source: "paid" };
-  }
+  const requiredPoints = Math.max(1, Math.floor(params.cost ?? 1));
 
   if (quota.mode === "guest") {
+    if (quota.remaining > 0) {
+      return { allowed: true, quota, source: "guest" };
+    }
     return {
       allowed: false,
       code: "GUEST_TRIAL_EXCEEDED",
-      error: `您已完成 ${GUEST_TRIAL_LIMIT} 次游客完整 AI 体验！凭内测邀请码注册登录后，前 ${USER_TRIAL_DAYS} 天可享每日 ${USER_DAILY_AI_LIMIT} 次主额度、${USER_TRIAL_DAILY_BATCH_LIMIT} 词批量补全、${USER_TRIAL_DAILY_VOICE_LIMIT} 次语音与 ${USER_TRIAL_DAILY_ASSIST_LIMIT} 次划词查词。`,
+      error: `您已完成 ${GUEST_TRIAL_LIMIT} 次游客完整 AI 体验！凭内测邀请码注册登录后，前 ${USER_TRIAL_DAYS} 天可享每日 ${USER_DAILY_AI_LIMIT} 点免费 AI 额度（旗舰造句精批 2 点/次，录入/补全/语音 1 点/次）。`,
       quota,
     };
+  }
+
+  if (quota.remaining >= requiredPoints) {
+    return { allowed: true, quota, source: "daily" };
+  }
+
+  if (quota.remaining + quota.paidCredits >= requiredPoints) {
+    return { allowed: true, quota, source: "paid" };
   }
 
   if (quota.trialActive) {
     return {
       allowed: false,
       code: "DAILY_QUOTA_EXCEEDED",
-      error: `首周今日 ${USER_DAILY_AI_LIMIT} 次免费实时 AI 额度已用完（明日自动刷新）。您可在右上角兑换永久 AI 额度包继续使用，或继续免费使用选词填空、意群拼句、翻卡速记与共享词库缓存。`,
+      error:
+        requiredPoints > 1 && quota.remaining > 0
+          ? `旗舰模型自由造句精批需消耗 ${requiredPoints} 点，当前首周今日剩余 ${quota.remaining} 点、永久额度包 ${quota.paidCredits} 点不足（明日自动刷新，您也可兑换永久额度包继续使用）。`
+          : `首周今日 ${USER_DAILY_AI_LIMIT} 点免费 AI 额度已用完（明日自动刷新）。您可兑换永久 AI 额度包继续使用，或免费使用选词填空、意群拼句与翻卡速记。`,
       quota,
     };
   }
@@ -822,7 +832,10 @@ export async function checkCanConsumeAiQuota(params: {
   return {
     allowed: false,
     code: "PAID_CREDITS_REQUIRED",
-    error: `注册满 ${USER_TRIAL_DAYS} 天免费体验期已结束，继续使用实时 AI 功能需使用永久额度包（基础翻卡、选词填空与命中共享缓存永久免费）。请在右上角头像中兑换额度包。`,
+    error:
+      requiredPoints > 1 && quota.paidCredits > 0
+        ? `旗舰模型自由造句精批需消耗 ${requiredPoints} 点，当前永久额度包仅剩 ${quota.paidCredits} 点，请兑换永久额度包继续使用（基础翻卡、选词填空与缓存命中永久免费）。`
+        : `注册满 ${USER_TRIAL_DAYS} 天免费体验期已结束，继续使用实时 AI 功能需消耗永久额度包点数（基础翻卡、选词填空与命中共享缓存永久免费）。请兑换永久额度包。`,
     quota,
   };
 }
@@ -831,7 +844,10 @@ export async function consumeAiQuota(params: {
   userId?: string | null;
   visitorId?: string | null;
   ip?: string | null;
+  cost?: number;
 }): Promise<QuotaStatus> {
+  const pointsToConsume = Math.max(1, Math.floor(params.cost ?? 1));
+
   if (params.userId) {
     const today = getUtcDateKey();
     const [user, currentUsed] = await Promise.all([
@@ -839,10 +855,17 @@ export async function consumeAiQuota(params: {
       getQuotaRowCount(`user:${params.userId}`, today),
     ]);
     const { trialActive } = computeUserTrialStatus(user?.createdAt);
-    if (trialActive && currentUsed < USER_DAILY_AI_LIMIT) {
-      await incrementQuotaRow(`user:${params.userId}`, today, 1);
-    } else {
-      await deductUserPaidCredits(params.userId, 1);
+    const freeRemaining = trialActive
+      ? Math.max(0, USER_DAILY_AI_LIMIT - currentUsed)
+      : 0;
+    const fromFree = Math.min(freeRemaining, pointsToConsume);
+    const fromPaid = pointsToConsume - fromFree;
+
+    if (fromFree > 0) {
+      await incrementQuotaRow(`user:${params.userId}`, today, fromFree);
+    }
+    if (fromPaid > 0) {
+      await deductUserPaidCredits(params.userId, fromPaid);
     }
   } else {
     const vKey = `guest_vid:${(params.visitorId || "anonymous").slice(0, 80)}`;
@@ -1002,7 +1025,7 @@ export async function checkCanConsumeVoiceQuota(params: {
   return {
     allowed: false,
     code: "PAID_CREDITS_REQUIRED",
-    error: `首周免费语音体验已结束，继续使用语音转写需使用 AI 额度包（每次消耗 1 额度）。您仍可直接键盘输入，或在右上角菜单兑换额度包。`,
+    error: `首周免费语音体验已结束，继续使用语音转写需使用 AI 额度包（每次消耗 1 点）。您仍可直接键盘输入，或在右上角菜单兑换额度包。`,
     quota,
   };
 }

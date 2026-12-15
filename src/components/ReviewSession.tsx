@@ -48,6 +48,7 @@ import {
   stopSpeaking,
 } from '../utils/audio';
 import { isQuotaLimitError, postJson } from '../utils/api';
+import { validateFreewriteSentence } from '../utils/sentenceValidation';
 import { createTelemetrySessionId, trackLearningEvent } from '../utils/telemetry';
 import {
   buildChineseHighlightSegments,
@@ -856,6 +857,12 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     if (!userInput.trim() || isEvaluating || !liteCard) return;
 
     const submittedText = userInput.trim();
+    const inputCheck = validateFreewriteSentence(submittedText);
+    if (!inputCheck.valid) {
+      setEvalError(inputCheck.reason || '请输入完整的句子后再提交精批（本次未消耗点数）。');
+      return;
+    }
+
     const submittedHasChinese = containsChineseCharacters(submittedText);
 
     setIsEvaluating(true);
@@ -2539,7 +2546,9 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
                 ) : (
                   <>
                     <Mic className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
-                    <span>说出句子 (语音转文字)</span>
+                    <span>
+                      {quota?.mode === 'user' ? '说出句子 (语音转文字 · 1 点)' : '说出句子 (语音转文字)'}
+                    </span>
                   </>
                 )}
               </button>
@@ -2556,16 +2565,19 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
             </p>
           )}
 
-          {quota && quota.remaining + (quota.paidCredits || 0) === 0 && (
+          {quota &&
+            (quota.mode === 'user'
+              ? quota.remaining + (quota.paidCredits || 0) < 2
+              : quota.remaining === 0) && (
             <div className="p-3 rounded-xl bg-[#F6EBDA]/75 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center space-x-1.5">
                 <Zap className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
                 <span>
                   {quota.mode === 'guest'
-                    ? `${quota.limit} 次游客 AI 评测已用完，注册内测账号可享首周每日 10 次免费额度，也可切换选词填空或翻卡速记继续免费练习。`
+                    ? `${quota.limit} 次游客 AI 评测已用完，注册内测账号可享首周每日 10 点免费额度，也可切换选词填空或翻卡速记继续免费练习。`
                     : quota.limit > 0
-                    ? `首周今日 ${quota.limit} 次免费 AI 额度已用完（明日刷新），您可在右上角兑换永久额度包，或免费使用选词填空、意群拼句与翻卡速记。`
-                    : `7 天免费体验期已结束，当前永久额度包余额为 0。请在右上角头像中兑换额度包继续使用自由造句 AI 批改，基础复习模式永久免费。`}
+                    ? `旗舰模型自由造句精批需 2 点/次，当前今日免费与额度包合计不足 2 点（明日刷新），您可兑换永久额度包，或免费使用选词填空、意群拼句与翻卡速记。`
+                    : `旗舰模型自由造句精批需 2 点/次，当前永久额度包不足 2 点。请兑换额度包继续使用自由造句 AI 精批，基础复习模式永久免费。`}
                 </span>
               </div>
               {quota.mode === 'guest' && onOpenAuth ? (
@@ -2582,8 +2594,8 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
                   onClick={() =>
                     onOpenCreditPack(
                       quota.limit > 0
-                        ? `首周今日 ${quota.limit} 次免费 AI 额度已用完（明日自动刷新），兑换永久额度包即可立即继续自由造句批改。`
-                        : '7 天免费体验期已结束，当前永久额度包余额为 0，兑换额度包即可继续自由造句 AI 批改。'
+                        ? `旗舰模型自由造句精批需 2 点/次，当前首周今日剩余点数与额度包不足（明日自动刷新），兑换永久额度包即可立即继续精批。`
+                        : '旗舰模型自由造句精批需 2 点/次，当前永久额度包余额不足，兑换额度包即可继续使用。'
                     )
                   }
                   className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px] shrink-0 cursor-pointer whitespace-nowrap"
@@ -2595,29 +2607,33 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
           )}
 
           {evalError && (
-            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between">
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
               <span>{evalError}</span>
               <button
                 type="button"
+                disabled={isEvaluating}
                 onClick={handleEvaluateLite}
-                className="font-semibold underline cursor-pointer"
+                className="font-semibold underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
               >
-                重试
+                {isEvaluating ? '重试中...' : '重试'}
               </button>
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-            <div className="flex items-center space-x-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] text-stone-400 dark:text-stone-500">
+              旗舰模型自由造句精批 2 点/次，录入/补全/语音 1 点/次
+            </span>
+            <div className="flex items-center space-x-2.5 ml-auto">
               {quota && (
                 <span className="text-[11px] text-stone-400 font-mono tabular-nums hidden sm:inline">
                   {quota.mode === 'guest'
                     ? `体验剩余 ${quota.remaining}/${quota.limit}`
                     : quota.limit > 0
-                    ? `AI 剩余 ${quota.remaining}/${quota.limit}${
-                        (quota.paidCredits || 0) > 0 ? ` · 额度包 +${quota.paidCredits}` : ''
+                    ? `AI 剩余 ${quota.remaining}/${quota.limit} 点${
+                        (quota.paidCredits || 0) > 0 ? ` · 额度包 +${quota.paidCredits} 点` : ''
                       }`
-                    : `额度包 ${quota.paidCredits || 0} 次`}
+                    : `额度包 ${quota.paidCredits || 0} 点`}
                 </span>
               )}
               <button
@@ -2638,7 +2654,9 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
                 ) : (
                   <>
                     <Send className="w-3.5 h-3.5" />
-                    <span>提交 AI 检验语感</span>
+                    <span>
+                      {quota?.mode === 'user' ? '提交 AI 检验语感 (2 点)' : '提交 AI 检验语感'}
+                    </span>
                   </>
                 )}
               </button>
@@ -2649,6 +2667,11 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
         {/* AI Evaluation */}
         {evaluation && (
           <div className="p-4 sm:p-5 rounded-2xl bg-[#FAF6F0] dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-900/60 space-y-3 animate-in fade-in relative z-10">
+            {evaluation._usedFallbackModel && (
+              <div className="text-[11px] text-amber-800 dark:text-amber-300 bg-[#F6EBDA]/80 dark:bg-amber-950/50 border border-amber-200/70 dark:border-amber-800/50 rounded-lg px-2.5 py-1.5">
+                旗舰节点瞬时繁忙，已自动切换极速模型完成批改（本次仅扣 {evaluation._pointsCharged ?? 1} 点）
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span

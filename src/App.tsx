@@ -979,7 +979,7 @@ export default function App() {
         quota={quota}
         reasonMessage={creditPackReason}
         onRedeemSuccess={(creditsAdded) => {
-          setSyncToast(`永久额度包兑换成功：+${creditsAdded} 次 AI 额度已到账！`);
+          setSyncToast(`永久额度包兑换成功：+${creditsAdded} 点 AI 额度已到账！`);
         }}
       />
     </div>

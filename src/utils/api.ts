@@ -110,6 +110,7 @@ export async function apiRequest<T>(
   }
 
   const TRANSIENT_RETRY_PATHS = [
+    '/api/evaluate-sentence',
     '/api/enrich-expressions-batch',
     '/api/analyze-expression',
     '/api/generate-scenarios',
@@ -125,12 +126,15 @@ export async function apiRequest<T>(
   let trimmed = '';
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const controller = new AbortController();
+    const clientTimeoutId = setTimeout(() => controller.abort(), 32000);
     try {
       res = await fetch(url, {
         method,
         headers,
         body: bodyStr,
         credentials: 'include',
+        signal: controller.signal,
       });
       const rawText = await res.text();
       trimmed = rawText.trim();
@@ -152,19 +156,21 @@ export async function apiRequest<T>(
         await new Promise((resolve) => setTimeout(resolve, 1200));
         continue;
       }
-      throw new ApiError('网络连接不稳定或服务正在唤醒，请点击重试', 503);
+      throw new ApiError('网络连接不稳定或服务正在唤醒（本次未扣点数），请稍等数秒后重试', 503);
+    } finally {
+      clearTimeout(clientTimeoutId);
     }
   }
 
   if (!trimmed || trimmed.startsWith('<')) {
-    throw new ApiError('服务响应超时或通道繁忙，请点击重试', res.status || 502);
+    throw new ApiError('服务响应超时或通道繁忙（本次未扣点数），请稍等数秒后点击重试', res.status || 502);
   }
 
   let parsed: any;
   try {
     parsed = JSON.parse(trimmed);
   } catch {
-    throw new ApiError('服务响应格式异常，请点击重试', res.status || 502);
+    throw new ApiError('服务响应格式异常（本次未扣点数），请点击重试', res.status || 502);
   }
 
   if (parsed?._quota) {
@@ -177,7 +183,7 @@ export async function apiRequest<T>(
     if (res.status === 429 && parsed?.code === 'GUEST_TRIAL_EXCEEDED') {
       const msg =
         String(parsed.error || '') ||
-        '您已完成 3 次游客体验，凭内测邀请码注册即可解锁每日 10 次 AI 额度并同步本地数据。';
+        '您已完成 3 次游客体验，凭内测邀请码注册即可解锁首周每日 10 点 AI 额度并同步本地数据。';
       emitGuestTrialExceeded(msg, parsed.quota);
       throw new ApiError(msg, 429, 'GUEST_TRIAL_EXCEEDED');
     }
@@ -191,7 +197,7 @@ export async function apiRequest<T>(
       throw new ApiError(msg, 429, code);
     }
 
-    let rawErr = parsed?.error || 'AI 评测服务暂时繁忙，请稍后重试';
+    let rawErr = parsed?.error || 'AI 评测服务暂时繁忙（本次未扣点数），请稍后重试';
     if (typeof rawErr === 'object') {
       rawErr = rawErr?.message || JSON.stringify(rawErr);
     }
@@ -203,7 +209,7 @@ export async function apiRequest<T>(
         rawErr.includes('overloaded') ||
         rawErr.includes('timed out'))
     ) {
-      throw new ApiError('AI 节点当前访问量较大，请点击重试', res.status, parsed?.code);
+      throw new ApiError('AI 节点当前访问量较大（本次未扣点数），请稍等数秒后点击重试', res.status, parsed?.code);
     }
     throw new ApiError(String(rawErr), res.status, parsed?.code);
   }

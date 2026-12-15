@@ -266,7 +266,7 @@ export const AddExpressionView: React.FC<AddExpressionViewProps> = ({
       {/* Input Card Container */}
       <div className="bg-[#FFFEFA] dark:bg-stone-900 rounded-3xl p-6 sm:p-8 border border-[#EAE2D6] dark:border-stone-800 shadow-sm space-y-5">
         <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="text-xs font-bold text-stone-700 dark:text-stone-300 tracking-wide">
               英语表达 / 单词 / 习语
             </label>
@@ -275,10 +275,10 @@ export const AddExpressionView: React.FC<AddExpressionViewProps> = ({
                 {quota.mode === 'guest'
                   ? `游客体验剩余 ${quota.remaining}/${quota.limit} 次 · 命中共享缓存免费`
                   : quota.limit > 0
-                  ? `首周今日 AI 剩余 ${quota.remaining}/${quota.limit} 次${
-                      (quota.paidCredits || 0) > 0 ? ` · 额度包 +${quota.paidCredits}` : ''
-                    } · 命中共享缓存免费`
-                  : `永久额度包剩余 ${quota.paidCredits || 0} 次 · 命中共享缓存免费`}
+                  ? `首周今日剩余 ${quota.remaining}/${quota.limit} 点${
+                      (quota.paidCredits || 0) > 0 ? ` · 额度包 +${quota.paidCredits} 点` : ''
+                    } · 录入/补全 1 点/次（命中缓存免费）`
+                  : `永久额度包 ${quota.paidCredits || 0} 点 · 录入/补全 1 点/次（命中缓存免费）`}
               </span>
             )}
           </div>
@@ -289,7 +289,7 @@ export const AddExpressionView: React.FC<AddExpressionViewProps> = ({
               onChange={(e) => setInputExpression(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleGenerate()}
               placeholder="例如：down to earth, ring a bell, break the ice..."
-              className="w-full px-4 py-3.5 pr-36 rounded-2xl border border-[#EAE2D6] dark:border-stone-700 bg-[#FAF6F0]/60 dark:bg-stone-800/50 text-stone-900 dark:text-stone-100 placeholder-stone-400 text-base font-serif focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all"
+              className="w-full px-4 py-3.5 pr-44 rounded-2xl border border-[#EAE2D6] dark:border-stone-700 bg-[#FAF6F0]/60 dark:bg-stone-800/50 text-stone-900 dark:text-stone-100 placeholder-stone-400 text-base font-serif focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all"
               disabled={isLoading}
             />
 
@@ -302,7 +302,7 @@ export const AddExpressionView: React.FC<AddExpressionViewProps> = ({
                   setGeneratedCard(null);
                   setErrorMsg(null);
                 }}
-                className="absolute right-30 p-1.5 rounded-full text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-[#F3ECE1] dark:hover:bg-stone-700/60 transition-colors cursor-pointer"
+                className="absolute right-36 p-1.5 rounded-full text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-[#F3ECE1] dark:hover:bg-stone-700/60 transition-colors cursor-pointer"
                 title="清空输入"
                 aria-label="清空输入"
               >
@@ -314,14 +314,15 @@ export const AddExpressionView: React.FC<AddExpressionViewProps> = ({
               type="button"
               onClick={() => handleGenerate()}
               disabled={isLoading || !inputExpression.trim()}
-              className="absolute right-2 top-2 bottom-2 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:bg-stone-300 dark:disabled:bg-stone-800 text-white font-semibold text-xs sm:text-sm flex items-center space-x-1.5 transition-all shadow-sm cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+              title="实时 AI 解析消耗 1 点，命中共享词库缓存 0 消耗"
+              className="absolute right-2 top-2 bottom-2 px-3.5 sm:px-4 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:bg-stone-300 dark:disabled:bg-stone-800 text-white font-semibold text-xs sm:text-sm flex items-center space-x-1.5 transition-all shadow-sm cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
             >
               {isLoading ? (
                 <RefreshCw className="w-4 h-4 animate-spin" />
               ) : (
                 <>
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>智能解析</span>
+                  <span>{quota?.mode === 'user' ? '智能解析 (1 点)' : '智能解析'}</span>
                 </>
               )}
             </button>

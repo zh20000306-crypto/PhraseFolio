@@ -96,7 +96,7 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
       setRedeemCodeInput('');
       setRedeemFeedback({
         type: 'success',
-        message: resp.message || `已成功到账 +${resp.creditsAdded} 次永久 AI 额度`,
+        message: resp.message || `已成功到账 +${resp.creditsAdded} 点永久 AI 额度`,
       });
     } catch (err: any) {
       setRedeemFeedback({
@@ -405,7 +405,7 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
         </button>
 
         {isOpen && (
-          <div className="absolute right-0 top-full mt-2 w-80 bg-[#FFFEFA] dark:bg-stone-900 rounded-2xl shadow-2xl border border-[#EAE2D6] dark:border-stone-700 p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
+          <div className="absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-1.5rem)] bg-[#FFFEFA] dark:bg-stone-900 rounded-2xl shadow-2xl border border-[#EAE2D6] dark:border-stone-700 p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
             {renderGoalsForm(false)}
           </div>
         )}
@@ -450,8 +450,8 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
           <div className="text-[10px] text-stone-400 font-mono tabular-nums flex items-center space-x-1 whitespace-nowrap">
             <span>
               {aiLimit > 0
-                ? `AI ${aiRemaining}/${aiLimit}${paidCredits > 0 ? `+${paidCredits}` : ''}`
-                : `额度包 ${paidCredits}次`}
+                ? `AI ${aiRemaining}/${aiLimit}点${paidCredits > 0 ? `+${paidCredits}` : ''}`
+                : `额度包 ${paidCredits}点`}
             </span>
             <span>·</span>
             <span>{cards.length}词</span>
@@ -462,7 +462,7 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
 
       {/* Profile Dropdown Card */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 bg-[#FFFEFA] dark:bg-stone-900 rounded-2xl shadow-2xl border border-[#EAE2D6] dark:border-stone-700 p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
+        <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] bg-[#FFFEFA] dark:bg-stone-900 rounded-2xl shadow-2xl border border-[#EAE2D6] dark:border-stone-700 p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
           {panelView === 'summary' ? (
             <>
               {/* User Header */}
@@ -513,7 +513,7 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
                     <span>{trialActive ? '首周免费主 AI 额度' : 'AI 额度状态'}</span>
                   </span>
                   <span className="font-mono tabular-nums text-amber-800 dark:text-amber-300">
-                    {trialActive ? `剩余 ${aiRemaining} / ${aiLimit} 次` : `额度包 ${paidCredits} 次`}
+                    {trialActive ? `剩余 ${aiRemaining} / ${aiLimit} 点` : `额度包 ${paidCredits} 点`}
                   </span>
                 </div>
                 <div className="w-full h-1.5 rounded-sm bg-[#EFE8DC] dark:bg-stone-700 overflow-hidden">
@@ -529,10 +529,13 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
                   />
                 </div>
                 <div className="text-[10px] text-stone-500 dark:text-stone-400 space-y-1">
+                  <div className="text-amber-800/90 dark:text-amber-300/90 leading-snug">
+                    旗舰模型自由造句精批 2 点/次，录入/补全/语音 1 点/次
+                  </div>
                   <div className="flex items-center justify-between">
                     <span>
                       {trialActive
-                        ? `今日已用 ${aiUsed} 次 · 命中共享缓存永久免费`
+                        ? `今日已用 ${aiUsed} 点 · 命中共享缓存永久免费`
                         : '7 天免费体验已结束 · 基础复习与缓存命中永久免费'}
                     </span>
                   </div>
@@ -542,7 +545,7 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
                     </div>
                   ) : (
                     <div className="pt-1 border-t border-[#EAE2D6]/70 dark:border-stone-700/70 text-emerald-700 dark:text-emerald-400 font-medium font-mono tabular-nums leading-relaxed">
-                      每日免费划词/对齐 {assistRemaining}/{assistLimit} 次（超额自动扣额度包）
+                      每日免费划词/对齐 {assistRemaining}/{assistLimit} 次（超额自动扣 1 点/次）
                     </div>
                   )}
                 </div>
@@ -553,7 +556,7 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
                     <Gift className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                     <span className="text-stone-600 dark:text-stone-300">永久额度包</span>
                     <span className="font-mono font-bold tabular-nums text-stone-900 dark:text-stone-100">
-                      {paidCredits} 次
+                      {paidCredits} 点
                     </span>
                   </div>
                   <div className="flex items-center space-x-1.5 shrink-0">

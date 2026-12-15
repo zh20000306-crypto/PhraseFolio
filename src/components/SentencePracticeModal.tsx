@@ -17,6 +17,7 @@ import {
 import { ExpressionCard, SentenceEvaluationResult, UserSentenceRecord } from '../types/card';
 import { prefetchCardAudio, prefetchEnglishAudio, speakEnglish } from '../utils/audio';
 import { isQuotaLimitError, postJson } from '../utils/api';
+import { validateFreewriteSentence } from '../utils/sentenceValidation';
 
 interface SentencePracticeModalProps {
   card: ExpressionCard;
@@ -81,7 +82,13 @@ export const SentencePracticeModal: React.FC<SentencePracticeModalProps> = ({
 
   const handleEvaluate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userSentence.trim()) return;
+    if (!userSentence.trim() || isSubmitting) return;
+
+    const inputCheck = validateFreewriteSentence(userSentence);
+    if (!inputCheck.valid) {
+      setErrorMsg(inputCheck.reason || '请输入完整的句子后再提交精批（本次未消耗点数）。');
+      return;
+    }
 
     setIsSubmitting(true);
     setErrorMsg(null);
@@ -329,10 +336,11 @@ export const SentencePracticeModal: React.FC<SentencePracticeModalProps> = ({
                   </div>
                   <button
                     type="button"
+                    disabled={isSubmitting}
                     onClick={(e) => handleEvaluate(e)}
-                    className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-medium text-xs shrink-0 cursor-pointer shadow-sm"
+                    className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-medium text-xs shrink-0 cursor-pointer disabled:cursor-not-allowed shadow-sm whitespace-nowrap"
                   >
-                    立即重试
+                    {isSubmitting ? '重试中...' : '立即重试'}
                   </button>
                 </div>
               )}
@@ -350,20 +358,28 @@ export const SentencePracticeModal: React.FC<SentencePracticeModalProps> = ({
                 ) : evaluation ? (
                   <>
                     <Send className="w-4 h-4" />
-                    <span>重新提交 AI 智能批改</span>
+                    <span>重新提交 AI 智能批改 (2 点)</span>
                   </>
                 ) : (
                   <>
                     <Send className="w-4 h-4" />
-                    <span>提交 AI 智能批改</span>
+                    <span>提交 AI 智能批改 (2 点)</span>
                   </>
                 )}
               </button>
+              <p className="text-[11px] text-center text-stone-400 dark:text-stone-500">
+                旗舰模型自由造句精批 2 点/次，录入/补全/语音 1 点/次
+              </p>
             </form>
 
             {/* Evaluation Result View */}
             {evaluation && (
               <div className="space-y-4 pt-2 border-t border-[#EAE2D6] dark:border-stone-800 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                {evaluation._usedFallbackModel && (
+                  <div className="text-[11px] text-amber-800 dark:text-amber-300 bg-[#F6EBDA]/80 dark:bg-amber-950/50 border border-amber-200/70 dark:border-amber-800/50 rounded-lg px-3 py-1.5">
+                    旗舰节点瞬时繁忙，已自动切换极速模型完成批改（本次仅扣 {evaluation._pointsCharged ?? 1} 点）
+                  </div>
+                )}
                 {/* Score banner */}
                 <div className="p-4 rounded-xl bg-gradient-to-r from-stone-900 to-stone-800 dark:from-stone-800 dark:to-stone-950 text-white flex items-center justify-between shadow-lg">
                   <div className="flex items-center space-x-3">

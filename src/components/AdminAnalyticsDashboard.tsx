@@ -315,7 +315,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
 
   // Paid credit code management form state
   const [newCreditCode, setNewCreditCode] = useState('');
-  const [newCreditAmount, setNewCreditAmount] = useState('250');
+  const [newCreditAmount, setNewCreditAmount] = useState('300');
   const [newCreditMaxUses, setNewCreditMaxUses] = useState('1');
   const [newCreditNote, setNewCreditNote] = useState('');
   const [creatingCreditCode, setCreatingCreditCode] = useState(false);
@@ -545,7 +545,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
         },
         body: JSON.stringify({
           code: newCreditCode.trim() || undefined,
-          credits: Number(newCreditAmount) || 250,
+          credits: Number(newCreditAmount) || 300,
           maxUses: Number(newCreditMaxUses) || 1,
           note: newCreditNote.trim(),
         }),
@@ -1330,7 +1330,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
             </table>
           </div>
           <div className="px-5 py-2.5 border-t border-[#EFE8DC] dark:border-stone-800 bg-[#FAF6F0]/50 dark:bg-stone-950/30 text-[11px] text-stone-500 dark:text-stone-400">
-            参考费率估算（含思考 Token，汇率 1 USD ≈ ¥{ai?.usdToCnyRate || 7.25}）：Flash-Lite $0.25 / $1.50、Quality $0.50 / $3.00、语音转写 $0.50 / $1.50（per 1M tokens）；缓存命中与 TTS 朗读计 ¥0。
+            参考费率估算（含思考 Token，汇率 1 USD ≈ ¥{ai?.usdToCnyRate || 7.25}）：Flash-Lite $0.30 / $2.50、4-Hydrogen $1.50 / $7.50、Transcribe $2.00 / $12.00（per 1M tokens）；缓存命中与 TTS 朗读计 ¥0。
           </div>
         </section>
 
@@ -1722,13 +1722,13 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                       type="text"
                       value={newCreditCode}
                       onChange={(e) => setNewCreditCode(e.target.value.toUpperCase())}
-                      placeholder="如：PACK250-VIP"
+                      placeholder="如：PACK300-VIP"
                       className="w-full px-3 py-1.5 rounded-lg border border-[#EAE2D6] dark:border-stone-700 bg-[#FAF6F0] dark:bg-stone-950 text-xs font-mono uppercase text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-amber-600"
                     />
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] text-stone-500 dark:text-stone-400 mb-1">
-                      额度点数（次）
+                      额度点数（点）
                     </label>
                     <input
                       type="number"
@@ -1760,7 +1760,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                       type="text"
                       value={newCreditNote}
                       onChange={(e) => setNewCreditNote(e.target.value)}
-                      placeholder="如：¥19.9 轻享包 250次"
+                      placeholder="如：¥19.9 轻享包 300点"
                       className="w-full px-3 py-1.5 rounded-lg border border-[#EAE2D6] dark:border-stone-700 bg-[#FAF6F0] dark:bg-stone-950 text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-amber-600"
                     />
                   </div>
@@ -1778,9 +1778,9 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500 dark:text-stone-400">
                   <span>快捷填入套餐：</span>
                   {[
-                    { label: '¥19.9 轻享包 · 250次', amount: '250', note: '¥19.9 轻享加油包 250次' },
-                    { label: '¥49.9 高频包 · 800次', amount: '800', note: '¥49.9 高频加油包 800次' },
-                    { label: '¥99.9 买断尊享包 · 2000次', amount: '2000', note: '¥99.9 买断尊享包 2000次' },
+                    { label: '¥19.9 轻享包 · 300点', amount: '300', note: '¥19.9 轻享加油包 300点' },
+                    { label: '¥49.9 高频包 · 1000点', amount: '1000', note: '¥49.9 高频加油包 1000点' },
+                    { label: '¥109.9 买断尊享包 · 2500点', amount: '2500', note: '¥109.9 买断尊享包 2500点' },
                   ].map((preset) => (
                     <button
                       key={preset.amount}
@@ -1821,7 +1821,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
                             {cc.code}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">
-                            +{formatNumber(cc.credits)}
+                            +{formatNumber(cc.credits)} 点
                           </td>
                           <td className="py-2.5 px-3 text-stone-600 dark:text-stone-300 max-w-xs truncate">
                             {cc.note || <span className="text-stone-400">—</span>}

@@ -36,6 +36,7 @@ import {
   consumeAssistQuota,
   consumeBatchEnrichQuota,
   consumeVoiceQuota,
+  FREEWRITE_EVAL_POINT_COST,
   createCreditCode,
   createInviteCode,
   deleteUserCard,
@@ -75,6 +76,7 @@ import {
   parseImportedSpreadsheet,
 } from "./src/server/excelService.ts";
 import { getDbClient } from "./src/server/dbClient.ts";
+import { validateFreewriteSentence } from "./src/utils/sentenceValidation.ts";
 
 dotenv.config();
 
@@ -286,7 +288,8 @@ async function getOptionalUserId(req: Request): Promise<string | null> {
 
 async function enforceAiQuotaOrRespond(
   req: Request,
-  res: Response
+  res: Response,
+  cost = 1
 ): Promise<{
   allowed: boolean;
   userId: string | null;
@@ -296,7 +299,7 @@ async function enforceAiQuotaOrRespond(
   const userId = await getOptionalUserId(req);
   const visitorId = getVisitorId(req);
   const ip = getClientIp(req);
-  const check = await checkCanConsumeAiQuota({ userId, visitorId, ip });
+  const check = await checkCanConsumeAiQuota({ userId, visitorId, ip, cost });
   if (!check.allowed) {
     res.status(429).json({
       error: check.error,
@@ -336,41 +339,158 @@ function extractTokenUsage(response: any) {
   return { promptTokens, outputTokens, totalTokens };
 }
 
+function isTransientUpstreamError(err: any): boolean {
+  const msg = String(err?.message || err || "").toLowerCase();
+  return (
+    msg.includes("503") ||
+    msg.includes("502") ||
+    msg.includes("504") ||
+    msg.includes("429") ||
+    msg.includes("unavailable") ||
+    msg.includes("high demand") ||
+    msg.includes("overloaded") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("quota exceeded") ||
+    msg.includes("timed out") ||
+    msg.includes("timeout") ||
+    msg.includes("fetch failed") ||
+    msg.includes("econnreset") ||
+    msg.includes("socket")
+  );
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Soft circuit breaker: when a model hits 503/timeout, cool it down for 60s
+// so subsequent requests route straight to the healthy fallback in ~1s instead of stalling.
+const modelCooldownUntil = new Map<string, number>();
+const MODEL_COOLDOWN_MS = 60_000;
+
+function isModelCoolingDown(model: string): boolean {
+  const until = modelCooldownUntil.get(model) || 0;
+  return Date.now() < until;
+}
+
+function markModelCoolingDown(model: string): void {
+  modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+}
+
+function clearModelCooldown(model: string): void {
+  modelCooldownUntil.delete(model);
+}
+
 async function generateContentWithRetryAndFallback(params: {
   contents: any;
   config?: any;
   tier?: "lite" | "quality";
 }) {
-  const models = params.tier === "quality" ? QUALITY_CANDIDATE_MODELS : LITE_CANDIDATE_MODELS;
-  let lastError: any = null;
-  let lastModel = models[0];
+  // Keep total server wall-clock time safely under reverse-proxy 25-30s limits
+  // so the client always receives clean JSON instead of a 502/504 HTML gateway timeout.
+  const TOTAL_BUDGET_MS = 22_000;
+  const MIN_ATTEMPT_TIMEOUT_MS = 5_000;
+  const startedAt = Date.now();
 
-  for (const model of models) {
-    lastModel = model;
+  const flagshipCooling = isModelCoolingDown("gemini-4-hydrogen");
+  const liteCooling = isModelCoolingDown("gemini-3.5-flash-lite");
+
+  let attemptPlan: Array<{ model: string; maxTimeoutMs: number; delayBeforeMs: number }>;
+  if (params.tier === "quality") {
+    if (flagshipCooling && !liteCooling) {
+      // Flagship is currently experiencing 503/timeout spike: serve immediately via fast fallback (auto-billed at 1 pt)
+      attemptPlan = [
+        { model: "gemini-3.5-flash-lite", maxTimeoutMs: 7500, delayBeforeMs: 0 },
+        { model: "gemini-3.5-flash-lite", maxTimeoutMs: 7000, delayBeforeMs: 800 },
+        { model: "gemini-4-hydrogen", maxTimeoutMs: 7000, delayBeforeMs: 500 },
+      ];
+    } else {
+      attemptPlan = [
+        { model: "gemini-4-hydrogen", maxTimeoutMs: 8500, delayBeforeMs: 0 },
+        { model: "gemini-3.5-flash-lite", maxTimeoutMs: 7500, delayBeforeMs: 0 },
+        { model: "gemini-3.5-flash-lite", maxTimeoutMs: 6500, delayBeforeMs: 800 },
+      ];
+    }
+  } else {
+    attemptPlan = [
+      { model: "gemini-3.5-flash-lite", maxTimeoutMs: 7500, delayBeforeMs: 0 },
+      { model: "gemini-3.5-flash-lite", maxTimeoutMs: 7000, delayBeforeMs: 800 },
+      { model: "gemini-4-hydrogen", maxTimeoutMs: 8000, delayBeforeMs: 0 },
+    ];
+  }
+
+  let lastError: any = null;
+  let lastModel = attemptPlan[0].model;
+
+  for (let i = 0; i < attemptPlan.length; i += 1) {
+    const step = attemptPlan[i];
+    const remainingBeforeDelay = TOTAL_BUDGET_MS - (Date.now() - startedAt);
+    if (remainingBeforeDelay < MIN_ATTEMPT_TIMEOUT_MS) {
+      break;
+    }
+
+    if (step.delayBeforeMs > 0) {
+      const jitter = Math.floor(Math.random() * 300);
+      const waitTime = Math.min(
+        step.delayBeforeMs + jitter,
+        Math.max(0, remainingBeforeDelay - MIN_ATTEMPT_TIMEOUT_MS)
+      );
+      if (waitTime > 0) {
+        await sleepMs(waitTime);
+      }
+    }
+
+    const budgetLeft = TOTAL_BUDGET_MS - (Date.now() - startedAt);
+    if (budgetLeft < MIN_ATTEMPT_TIMEOUT_MS) {
+      break;
+    }
+
+    lastModel = step.model;
+    const abortController = new AbortController();
+    const timeoutMs = Math.min(step.maxTimeoutMs, budgetLeft - 200);
+    const timeoutHandle = setTimeout(() => {
+      abortController.abort();
+    }, timeoutMs);
+
     try {
-      const modelConfig = { ...(params.config || {}) };
+      const modelConfig = { ...(params.config || {}), abortSignal: abortController.signal };
       if (!modelConfig.thinkingConfig) {
-        if (model === "gemini-3.5-flash-lite") {
+        if (step.model === "gemini-3.5-flash-lite") {
           modelConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
-        } else if (model === "gemini-4-hydrogen") {
+        } else if (step.model === "gemini-4-hydrogen") {
           modelConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
         }
       }
-      const timeoutMs = model === "gemini-3.5-flash-lite" ? 10000 : 15000;
+
       const response = await withTimeout(
         ai.models.generateContent({
-          model,
+          model: step.model,
           contents: params.contents,
           config: modelConfig,
         }),
         timeoutMs,
-        `Model ${model} timed out after ${Math.round(timeoutMs / 1000)}s`
+        `Model ${step.model} timed out after ${Math.round(timeoutMs / 1000)}s`
       );
-      return { response, modelUsed: model };
+      clearModelCooldown(step.model);
+      return { response, modelUsed: step.model };
     } catch (err: any) {
       lastError = err;
       const errMsg = err?.message || String(err);
-      console.info(`Candidate model ${model} skipped (${errMsg}); falling back...`);
+      if (isTransientUpstreamError(err) || abortController.signal.aborted) {
+        markModelCoolingDown(step.model);
+      }
+      console.info(
+        `Candidate model ${step.model} attempt #${i + 1} skipped (${errMsg}); remaining budget ${Math.max(
+          0,
+          TOTAL_BUDGET_MS - (Date.now() - startedAt)
+        )}ms`
+      );
+      if (!isTransientUpstreamError(err) && !abortController.signal.aborted && i >= 1) {
+        // Non-transient error (e.g., invalid key / schema error) won't succeed on backoff retry
+        break;
+      }
+    } finally {
+      clearTimeout(timeoutHandle);
     }
   }
 
@@ -381,7 +501,7 @@ async function generateContentWithRetryAndFallback(params: {
 }
 
 function parseErrorMessage(error: any): string {
-  if (!error) return "AI 批改服务暂时繁忙，请稍后重试";
+  if (!error) return "AI 批改服务暂时繁忙（本次未扣点数），请稍后重试";
   let msg = error.message || String(error);
   if (
     msg.includes("unregistered callers") ||
@@ -392,17 +512,26 @@ function parseErrorMessage(error: any): string {
     return "部署环境缺少 GEMINI_API_KEY。请在 Render 的 Environment 环境变量中添加 GEMINI_API_KEY（值填入你的 Gemini Key）后重新部署。";
   }
   if (msg.includes("Quota exceeded") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("429")) {
-    return "AI 请求频次稍快，请稍等数秒后点击立即重试";
+    return "AI 请求频次稍快（本次未扣点数），请稍等数秒后点击重试";
   }
-  if (msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("high demand") || msg.includes("overloaded")) {
-    return "AI 节点当前访问量较大，请点击立即重试";
+  if (
+    msg.includes("503") ||
+    msg.includes("UNAVAILABLE") ||
+    msg.includes("high demand") ||
+    msg.includes("overloaded") ||
+    msg.includes("timed out")
+  ) {
+    return "AI 节点当前访问量较大（本次未扣点数），请稍等数秒后点击重试";
   }
   try {
     const parsed = JSON.parse(msg);
     if (parsed?.error?.message) {
       const pMsg = parsed.error.message;
       if (pMsg.includes("Quota exceeded") || pMsg.includes("RESOURCE_EXHAUSTED") || pMsg.includes("429")) {
-        return "AI 请求频次稍快，请稍等数秒后点击立即重试";
+        return "AI 请求频次稍快（本次未扣点数），请稍等数秒后点击重试";
+      }
+      if (pMsg.includes("high demand") || pMsg.includes("UNAVAILABLE") || pMsg.includes("overloaded")) {
+        return "AI 节点当前访问量较大（本次未扣点数），请稍等数秒后点击重试";
       }
       return pMsg;
     }
@@ -1560,6 +1689,14 @@ app.post("/api/evaluate-sentence", async (req: Request, res: Response) => {
       return res.status(400).json({ error: "Missing expression or userSentence" });
     }
 
+    const inputCheck = validateFreewriteSentence(String(userSentence));
+    if (!inputCheck.valid) {
+      return res.status(400).json({
+        error: inputCheck.reason || "请输入完整的句子后再提交精批（本次未消耗点数）。",
+        code: "INVALID_SENTENCE_INPUT",
+      });
+    }
+
     const isFreewrite = mode === "freewrite";
     const hasChineseMix = /[\u4e00-\u9fff]/.test(String(userSentence || ""));
     const cleanInspiration =
@@ -1581,7 +1718,11 @@ app.post("/api/evaluate-sentence", async (req: Request, res: Response) => {
       return res.json(evaluationCache.get(cacheKey));
     }
 
-    const quotaGate = await enforceAiQuotaOrRespond(req, res);
+    const quotaGate = await enforceAiQuotaOrRespond(
+      req,
+      res,
+      FREEWRITE_EVAL_POINT_COST
+    );
     if (!quotaGate.allowed) return;
 
     const hasScenarioTarget =
@@ -1794,11 +1935,15 @@ Return ONLY valid JSON matching the schema.`;
       nativeZhHighlight,
     };
 
+    const usedFallbackModel = modelUsed !== "gemini-4-hydrogen";
+    const actualPointsCharged = usedFallbackModel ? 1 : FREEWRITE_EVAL_POINT_COST;
+
     evaluationCache.set(cacheKey, safeResult);
     const updatedQuota = await consumeAiQuota({
       userId: quotaGate.userId,
       visitorId: quotaGate.visitorId,
       ip: quotaGate.ip,
+      cost: actualPointsCharged,
     });
     recordAiRequestLog({
       endpoint: "evaluate-sentence",
@@ -1812,7 +1957,12 @@ Return ONLY valid JSON matching the schema.`;
       totalTokens: usage.totalTokens,
       visitorId,
     });
-    return res.json({ ...safeResult, _quota: updatedQuota });
+    return res.json({
+      ...safeResult,
+      _pointsCharged: actualPointsCharged,
+      _usedFallbackModel: usedFallbackModel,
+      _quota: updatedQuota,
+    });
   } catch (error: any) {
     console.error("Error evaluating sentence:", error);
     const friendlyError = parseErrorMessage(error);

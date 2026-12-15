@@ -14,7 +14,7 @@ import { QuotaStatus, UserAccount } from '../types/user';
 import { postJson } from '../utils/api';
 
 interface CreditPackPlan {
-  id: 'pack_250' | 'pack_800' | 'buyout_2000';
+  id: 'pack_300' | 'pack_1000' | 'buyout_2500';
   name: string;
   price: string;
   credits: number;
@@ -25,29 +25,29 @@ interface CreditPackPlan {
 
 const CREDIT_PACK_PLANS: CreditPackPlan[] = [
   {
-    id: 'pack_250',
+    id: 'pack_300',
     name: '轻享加油包',
     price: '¥19.9',
-    credits: 250,
-    unitPrice: '约 ¥0.080 / 次',
+    credits: 300,
+    unitPrice: '约 ¥0.066 / 点',
     subtitle: '低门槛按需补充，适合轻量复习与偶尔批量导入',
   },
   {
-    id: 'pack_800',
+    id: 'pack_1000',
     name: '高频加油包',
     price: '¥49.9',
-    credits: 800,
-    unitPrice: '约 ¥0.062 / 次 · 省 22%',
-    subtitle: '性价比主力档，满足数月高频造句批改与词库补全',
+    credits: 1000,
+    unitPrice: '约 ¥0.050 / 点 · 省 25%',
+    subtitle: '性价比主力档，满足数月高频造句精批与词库补全',
     recommended: true,
   },
   {
-    id: 'buyout_2000',
+    id: 'buyout_2500',
     name: '买断尊享包',
-    price: '¥99.9',
-    credits: 2000,
-    unitPrice: '约 ¥0.050 / 次 · 省 38%',
-    subtitle: '软件功能买断 + 2,000 次永久额度，后续新功能优先体验',
+    price: '¥109.9',
+    credits: 2500,
+    unitPrice: '约 ¥0.044 / 点 · 省 34%',
+    subtitle: '软件功能买断 + 2,500 点永久额度，后续新功能优先体验',
   },
 ];
 
@@ -68,7 +68,7 @@ export const CreditPackModal: React.FC<CreditPackModalProps> = ({
   reasonMessage = null,
   onRedeemSuccess,
 }) => {
-  const [selectedPlanId, setSelectedPlanId] = useState<CreditPackPlan['id']>('pack_800');
+  const [selectedPlanId, setSelectedPlanId] = useState<CreditPackPlan['id']>('pack_1000');
   const [redeemCode, setRedeemCode] = useState('');
   const [isRedeeming, setIsRedeeming] = useState(false);
   const [redeemFeedback, setRedeemFeedback] = useState<{
@@ -114,7 +114,7 @@ export const CreditPackModal: React.FC<CreditPackModalProps> = ({
         type: 'success',
         message:
           resp.message ||
-          `已成功到账 +${resp.creditsAdded} 次永久 AI 额度，现在可以继续刚才的练习与补全。`,
+          `已成功到账 +${resp.creditsAdded} 点永久 AI 额度，现在可以继续刚才的练习与补全。`,
       });
       onRedeemSuccess?.(resp.creditsAdded);
     } catch (err: any) {
@@ -131,7 +131,7 @@ export const CreditPackModal: React.FC<CreditPackModalProps> = ({
     const emailText = user?.email || '未登录账号';
     const orderSnippet = [
       '【PhraseFolio AI 永久额度包】',
-      `意向套餐：${selectedPlan.name}（${selectedPlan.price} / ${selectedPlan.credits} 次永久额度）`,
+      `意向套餐：${selectedPlan.name}（${selectedPlan.price} / ${selectedPlan.credits.toLocaleString()} 点永久额度）`,
       `注册邮箱：${emailText}`,
     ].join('\n');
 
@@ -206,25 +206,25 @@ export const CreditPackModal: React.FC<CreditPackModalProps> = ({
               <span>
                 永久额度包余额：
                 <strong className="font-mono tabular-nums text-amber-800 dark:text-amber-300 ml-0.5">
-                  {paidCredits} 次
+                  {paidCredits.toLocaleString()} 点
                 </strong>
               </span>
             </div>
             <div className="text-[11px] text-stone-500 dark:text-stone-400 font-mono tabular-nums">
               {trialActive
-                ? `首周体验剩 ${trialDaysLeft} 天 · 明日 00:00 刷新免费额度`
-                : '首周体验已结束 · 仅实时 AI 消耗额度'}
+                ? `首周体验剩 ${trialDaysLeft} 天 · 明日 00:00 刷新免费点数`
+                : '首周体验已结束 · 仅实时 AI 消耗点数'}
             </div>
           </div>
 
           {/* 3 Buyout Credit Pack Cards */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-stone-800 dark:text-stone-200">
-                选择买断额度方案（四类实时 AI 通用）
+                选择买断额度方案（以「点」计费，全功能通用）
               </h3>
-              <span className="text-[11px] text-stone-500 dark:text-stone-400">
-                自由造句 · 批量补全 · 语音转写 · 划词对齐
+              <span className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                旗舰模型自由造句精批 2 点/次，录入/补全/语音 1 点/次
               </span>
             </div>
 
@@ -259,7 +259,7 @@ export const CreditPackModal: React.FC<CreditPackModalProps> = ({
                           {plan.price}
                         </span>
                         <span className="text-xs font-mono font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
-                          / {plan.credits.toLocaleString()} 次
+                          / {plan.credits.toLocaleString()} 点
                         </span>
                       </div>
 
