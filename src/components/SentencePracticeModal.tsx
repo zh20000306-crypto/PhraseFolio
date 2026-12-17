@@ -353,7 +353,7 @@ export const SentencePracticeModal: React.FC<SentencePracticeModalProps> = ({
                 {isSubmitting ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>AI 极速深度批改中 (语法 · 地道度 · 润色)...</span>
+                    <span>AI 深度精批中 (语法 · 地道度 · 润色)...</span>
                   </>
                 ) : evaluation ? (
                   <>

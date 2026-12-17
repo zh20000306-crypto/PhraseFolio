@@ -88,6 +88,12 @@ import {
   normalizeInspirationTopic,
 } from '../utils/userExamples';
 
+const inspirationTopicsClientCache = new Map<string, InspirationTopic[]>();
+
+function getInspirationCacheKey(expr: string, meaning?: string): string {
+  return `${expr.trim().toLowerCase()}:::${(meaning || '').trim().toLowerCase()}`;
+}
+
 interface ReviewSessionProps {
   cards: ExpressionCard[];
   onUpdateCard: (updatedCard: ExpressionCard) => void;
@@ -429,11 +435,14 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     setSavedToHistory(false);
     setShowInspiration(false);
     setShowInspirationHints(false);
-    setInspirationTopics(
-      (liteCard?.sentenceScenarios || [])
-        .map((item) => normalizeInspirationTopic(item))
-        .filter((item): item is InspirationTopic => Boolean(item))
-    );
+    const baseTopics = (liteCard?.sentenceScenarios || [])
+      .map((item) => normalizeInspirationTopic(item))
+      .filter((item): item is InspirationTopic => Boolean(item));
+    const cacheKey = liteCard
+      ? getInspirationCacheKey(liteCard.expression, liteCard.chineseMeaning)
+      : '';
+    const clientCached = cacheKey ? inspirationTopicsClientCache.get(cacheKey) : undefined;
+    setInspirationTopics(clientCached && clientCached.length > 0 ? clientCached : baseTopics);
     setInspirationIdx(0);
     setIsLoadingInspiration(false);
     setLastSubmittedMixedChinese(false);
@@ -450,6 +459,56 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
     setShowClue(true);
     setPracticeMode(getRecommendedPracticeMode(liteCard));
   }, [liteCard?.id, liteIndex, liteRoundNonce]);
+
+  // Silent zero-cost cache-only prefetch: if this expression already has cached inspiration topics
+  // in the shared server/DB cache, load them in the background (0 points, 0 AI calls) so clicking
+  // "没灵感？给个新话题" opens in 0ms.
+  useEffect(() => {
+    if (!liteCard?.expression) return;
+    const cacheKey = getInspirationCacheKey(liteCard.expression, liteCard.chineseMeaning);
+    const existing = inspirationTopicsClientCache.get(cacheKey);
+    if (
+      existing &&
+      existing.length >= 2 &&
+      existing.some((t) => t.keywords.length > 0 || Boolean(t.starter))
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    postJson<{
+      scenarios?: string[];
+      items?: Array<string | InspirationTopic>;
+      _cacheHit?: boolean;
+    }>('/api/generate-scenarios', {
+      expression: liteCard.expression,
+      chineseMeaning: liteCard.chineseMeaning,
+      cacheOnly: true,
+    })
+      .then((res) => {
+        if (cancelled || !res?._cacheHit) return;
+        const rawList =
+          Array.isArray(res.items) && res.items.length > 0
+            ? res.items
+            : Array.isArray(res.scenarios)
+            ? res.scenarios
+            : [];
+        const fetched = rawList
+          .map((item) => normalizeInspirationTopic(item))
+          .filter((item): item is InspirationTopic => Boolean(item));
+        if (fetched.length >= 2) {
+          inspirationTopicsClientCache.set(cacheKey, fetched);
+          setInspirationTopics(fetched);
+        }
+      })
+      .catch(() => {
+        // Silent prefetch failure is harmless
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [liteCard?.id, liteCard?.expression, liteCard?.chineseMeaning]);
 
   // Reset inline translation error / prompt audio indicator when switching example or stage
   useEffect(() => {
@@ -585,14 +644,20 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
       const fetched = rawList
         .map((item) => normalizeInspirationTopic(item))
         .filter((item): item is InspirationTopic => Boolean(item));
+      const cacheKey = getInspirationCacheKey(liteCard.expression, liteCard.chineseMeaning);
       if (fetched.length >= 2) {
+        inspirationTopicsClientCache.set(cacheKey, fetched);
         setInspirationTopics(fetched);
         setInspirationIdx(0);
       } else {
         const fallbacks = getFallbackInspirationTopics(liteCard).filter(
           (fb) => !fetched.some((f) => f.text === fb.text)
         );
-        setInspirationTopics([...fetched, ...fallbacks]);
+        const merged = [...fetched, ...fallbacks];
+        if (fetched.length > 0) {
+          inspirationTopicsClientCache.set(cacheKey, merged);
+        }
+        setInspirationTopics(merged);
         setInspirationIdx(0);
       }
     } catch {
@@ -2576,8 +2641,8 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
                   {quota.mode === 'guest'
                     ? `${quota.limit} 次游客 AI 评测已用完，注册内测账号可享首周每日 10 点免费额度，也可切换选词填空或翻卡速记继续免费练习。`
                     : quota.limit > 0
-                    ? `旗舰模型自由造句精批需 2 点/次，当前今日免费与额度包合计不足 2 点（明日刷新），您可兑换永久额度包，或免费使用选词填空、意群拼句与翻卡速记。`
-                    : `旗舰模型自由造句精批需 2 点/次，当前永久额度包不足 2 点。请兑换额度包继续使用自由造句 AI 精批，基础复习模式永久免费。`}
+                    ? '旗舰模型自由造句精批需 2 点/次，当前今日免费与额度包合计不足 2 点（明日刷新），您可兑换永久额度包，或免费使用选词填空、意群拼句与翻卡速记。'
+                    : '旗舰模型自由造句精批需 2 点/次，当前永久额度包不足 2 点。请兑换额度包继续使用自由造句 AI 批改，基础复习模式永久免费。'}
                 </span>
               </div>
               {quota.mode === 'guest' && onOpenAuth ? (
@@ -2594,8 +2659,8 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
                   onClick={() =>
                     onOpenCreditPack(
                       quota.limit > 0
-                        ? `旗舰模型自由造句精批需 2 点/次，当前首周今日剩余点数与额度包不足（明日自动刷新），兑换永久额度包即可立即继续精批。`
-                        : '旗舰模型自由造句精批需 2 点/次，当前永久额度包余额不足，兑换额度包即可继续使用。'
+                        ? '旗舰模型自由造句精批需 2 点/次，首周今日剩余点数与额度包不足（明日自动刷新），兑换永久额度包即可立即继续。'
+                        : '旗舰模型自由造句精批需 2 点/次，永久额度包余额不足，兑换额度包即可继续使用。'
                     )
                   }
                   className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px] shrink-0 cursor-pointer whitespace-nowrap"
@@ -2624,6 +2689,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
             <span className="text-[11px] text-stone-400 dark:text-stone-500">
               旗舰模型自由造句精批 2 点/次，录入/补全/语音 1 点/次
             </span>
+
             <div className="flex items-center space-x-2.5 ml-auto">
               {quota && (
                 <span className="text-[11px] text-stone-400 font-mono tabular-nums hidden sm:inline">
@@ -2655,7 +2721,9 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
                   <>
                     <Send className="w-3.5 h-3.5" />
                     <span>
-                      {quota?.mode === 'user' ? '提交 AI 检验语感 (2 点)' : '提交 AI 检验语感'}
+                      {quota?.mode === 'user'
+                        ? '提交 AI 检验语感 (2 点)'
+                        : '提交 AI 检验语感'}
                     </span>
                   </>
                 )}

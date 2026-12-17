@@ -116,6 +116,7 @@ const ai = new GoogleGenAI({
 
 // In-memory caches for ultra-fast repeated responses
 const analysisCache = new Map<string, any>();
+const inFlightAnalysis = new Map<string, Promise<{ parsed: any; modelUsed: string; usage: ReturnType<typeof extractTokenUsage> }>>();
 const evaluationCache = new Map<string, any>();
 const sentenceWordsCache = new Map<string, any>();
 const wordLookupCache = new Map<string, any>();
@@ -289,14 +290,16 @@ async function getOptionalUserId(req: Request): Promise<string | null> {
 async function enforceAiQuotaOrRespond(
   req: Request,
   res: Response,
-  cost = 1
+  cost = 1,
+  preResolvedUserId?: string | null
 ): Promise<{
   allowed: boolean;
   userId: string | null;
   visitorId: string | null;
   ip: string;
 }> {
-  const userId = await getOptionalUserId(req);
+  const userId =
+    preResolvedUserId !== undefined ? preResolvedUserId : await getOptionalUserId(req);
   const visitorId = getVisitorId(req);
   const ip = getClientIp(req);
   const check = await checkCanConsumeAiQuota({ userId, visitorId, ip, cost });
@@ -363,10 +366,10 @@ function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// Soft circuit breaker: when a model hits 503/timeout, cool it down for 60s
-// so subsequent requests route straight to the healthy fallback in ~1s instead of stalling.
+// Soft circuit breaker: when a model hits 503/timeout, cool it down for 90s
+// so subsequent requests route straight to the healthy fallback in ~1.2s instead of stalling.
 const modelCooldownUntil = new Map<string, number>();
-const MODEL_COOLDOWN_MS = 60_000;
+const MODEL_COOLDOWN_MS = 90_000;
 
 function isModelCoolingDown(model: string): boolean {
   const until = modelCooldownUntil.get(model) || 0;
@@ -388,7 +391,7 @@ async function generateContentWithRetryAndFallback(params: {
 }) {
   // Keep total server wall-clock time safely under reverse-proxy 25-30s limits
   // so the client always receives clean JSON instead of a 502/504 HTML gateway timeout.
-  const TOTAL_BUDGET_MS = 22_000;
+  const TOTAL_BUDGET_MS = 20_000;
   const MIN_ATTEMPT_TIMEOUT_MS = 5_000;
   const startedAt = Date.now();
 
@@ -400,22 +403,22 @@ async function generateContentWithRetryAndFallback(params: {
     if (flagshipCooling && !liteCooling) {
       // Flagship is currently experiencing 503/timeout spike: serve immediately via fast fallback (auto-billed at 1 pt)
       attemptPlan = [
-        { model: "gemini-3.5-flash-lite", maxTimeoutMs: 7500, delayBeforeMs: 0 },
-        { model: "gemini-3.5-flash-lite", maxTimeoutMs: 7000, delayBeforeMs: 800 },
-        { model: "gemini-4-hydrogen", maxTimeoutMs: 7000, delayBeforeMs: 500 },
+        { model: "gemini-3.5-flash-lite", maxTimeoutMs: 6000, delayBeforeMs: 0 },
+        { model: "gemini-3.5-flash-lite", maxTimeoutMs: 6000, delayBeforeMs: 700 },
+        { model: "gemini-4-hydrogen", maxTimeoutMs: 6500, delayBeforeMs: 400 },
       ];
     } else {
       attemptPlan = [
-        { model: "gemini-4-hydrogen", maxTimeoutMs: 8500, delayBeforeMs: 0 },
-        { model: "gemini-3.5-flash-lite", maxTimeoutMs: 7500, delayBeforeMs: 0 },
-        { model: "gemini-3.5-flash-lite", maxTimeoutMs: 6500, delayBeforeMs: 800 },
+        { model: "gemini-4-hydrogen", maxTimeoutMs: 6000, delayBeforeMs: 0 },
+        { model: "gemini-3.5-flash-lite", maxTimeoutMs: 6000, delayBeforeMs: 0 },
+        { model: "gemini-3.5-flash-lite", maxTimeoutMs: 6000, delayBeforeMs: 700 },
       ];
     }
   } else {
     attemptPlan = [
-      { model: "gemini-3.5-flash-lite", maxTimeoutMs: 7500, delayBeforeMs: 0 },
-      { model: "gemini-3.5-flash-lite", maxTimeoutMs: 7000, delayBeforeMs: 800 },
-      { model: "gemini-4-hydrogen", maxTimeoutMs: 8000, delayBeforeMs: 0 },
+      { model: "gemini-3.5-flash-lite", maxTimeoutMs: 6000, delayBeforeMs: 0 },
+      { model: "gemini-3.5-flash-lite", maxTimeoutMs: 6000, delayBeforeMs: 700 },
+      { model: "gemini-4-hydrogen", maxTimeoutMs: 6500, delayBeforeMs: 0 },
     ];
   }
 
@@ -551,7 +554,6 @@ app.post("/api/analyze-expression", async (req: Request, res: Response) => {
       return res.status(400).json({ error: "Missing or invalid expression" });
     }
 
-    const userId = await getOptionalUserId(req);
     const ip = getClientIp(req);
     const promptVersion = "v10_zh_highlight";
     const normalizedExpr = expression.toLowerCase().trim().replace(/\s+/g, " ");
@@ -573,6 +575,7 @@ app.post("/api/analyze-expression", async (req: Request, res: Response) => {
         cached.collocations.length > 0 &&
         cached.collocations[0]?.phrase
       ) {
+        const userId = await getOptionalUserId(req);
         void recordAiRequestLog({
           endpoint: "analyze-expression",
           modelUsed: "memory-cache",
@@ -590,8 +593,11 @@ app.post("/api/analyze-expression", async (req: Request, res: Response) => {
       }
     }
 
-    // Persistent cross-user dictionary cache (0 tokens & 0 quota deducted)
-    const globalCached = await getGlobalCachedExpression(globalKey, promptVersion);
+    // Parallelize session auth + persistent cross-user dictionary cache lookup to eliminate a sequential DB round-trip
+    const [userId, globalCached] = await Promise.all([
+      getOptionalUserId(req),
+      getGlobalCachedExpression(globalKey, promptVersion),
+    ]);
     if (
       globalCached &&
       Array.isArray(globalCached.examples) &&
@@ -615,42 +621,98 @@ app.post("/api/analyze-expression", async (req: Request, res: Response) => {
       });
     }
 
-    const quotaGate = await enforceAiQuotaOrRespond(req, res);
+    const quotaGate = await enforceAiQuotaOrRespond(req, res, 1, userId);
     if (!quotaGate.allowed) return;
 
-    const prompt = `Analyze this English expression: "${expression}".
-${contextHint ? `Context hint: ${contextHint}` : ""}
+    const prompt = `Bilingual lexicographer. Analyze English expression: "${expression}".${contextHint ? ` Context: ${contextHint}.` : ""}
+Keep every Chinese field concise and crisp:
+- expression: canonical form; phoneticUs/phoneticUk: IPA; partOfSpeech: short Chinese label; chineseMeaning: <=15 Chinese chars; englishDefinition: 1 short simple sentence; level: CEFR.
+- register: strictly "日常生活" or "职场" (default "日常生活" unless strictly corporate); tags: [register].
+- nuance: <=2 crisp Chinese sentences on everyday usage, tone, and subtle nuance.
+- collocations: 2-3 high-frequency everyday items {phrase, translation}.
+- examples: 2 natural spoken EVERYDAY-LIFE scenarios (no office/coding unless Context asks). Each: scene ("[生活场景 / 具体情境]"), scenarioDescription (<=20 Chinese chars), en (natural spoken sentence), zh (natural Chinese), zhHighlight (exact verbatim contiguous Chinese substring from zh matching "${expression}").
+- memoryHook: 1 short vivid Chinese mnemonic.`;
 
-Act as an expert bilingual lexicographer (like the '不背单词' & Oxford/Collins editorial team).
-Return comprehensive, high-impact native analysis in strictly structured JSON:
-- expression: cleaned, canonical form
-- phoneticUs: US IPA (e.g. /ˌkɔːl ɪt ə ˈdeɪ/)
-- phoneticUk: UK IPA
-- partOfSpeech: concise category (e.g. "口语习语", "短语动词", "形容词短语")
-- chineseMeaning: accurate, concise Chinese translation (under 15 Chinese characters)
-- englishDefinition: 1 clear, simple Oxford/Collins learner's English definition
-- register: category tag, strictly either "日常生活" or "职场" (default to "日常生活" unless the expression is strictly corporate jargon)
-- tags: array with either ["日常生活"] or ["职场"]
-- level: CEFR (e.g. "A2", "B1", "B2", "C1", "C2")
-- nuance: 2-3 sentence Chinese explanation of WHEN and WHY native speakers use this expression in everyday life, tone, emotion, and subtle differences
-- collocations: 2-3 high-frequency everyday collocations, each MUST be an object with keys "phrase" and "translation", e.g. [{"phrase": "...", "translation": "..."}]
-- examples: Provide 2 vivid, most high-frequency EVERYDAY LIFE scenarios where native speakers actually say "${expression}" in daily life (e.g. hanging out with friends, weekend trips, dining/coffee, shopping, family/home life, pets, weather, or fitness). STRICT RULE: DO NOT generate corporate, coding, meeting, finance, or office examples unless the user's Context hint explicitly requests workplace. Each scenario MUST be an object with:
-  * "scene": specific daily-life scene tag in format "[生活场景 / 具体情境]" (e.g. "[朋友聚会 / 周末约饭]", "[居家生活 / 晚间放松]", "[出门旅行 / 突发状况]")
-  * "scenarioDescription": 1 concise sentence in Chinese explaining when/why native speakers use it in this everyday life situation (e.g. "周末在家大扫除或逛街走累了，轻松提议今天就先到这儿去休息时")
-  * "en": an authentic, natural, spoken/conversational English sentence demonstrating natural usage in that exact everyday life scenario
-  * "zh": accurate, natural Chinese translation
-  * "zhHighlight": the exact contiguous Chinese substring copied verbatim from "zh" that corresponds to "${expression}" (e.g. if "zh" is "今天先到这儿吧，点份外卖", "zhHighlight" is "今天先到这儿吧")
-- memoryHook: 1 memorable mnemonic hook or visual origin`;
+    let pendingAnalysis = inFlightAnalysis.get(cacheKey);
+    if (!pendingAnalysis) {
+      pendingAnalysis = (async () => {
+        const { response, modelUsed } = await generateContentWithRetryAndFallback({
+          tier: "lite",
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                expression: { type: Type.STRING },
+                phoneticUs: { type: Type.STRING },
+                phoneticUk: { type: Type.STRING },
+                partOfSpeech: { type: Type.STRING },
+                chineseMeaning: { type: Type.STRING },
+                englishDefinition: { type: Type.STRING },
+                register: { type: Type.STRING },
+                tags: { type: Type.ARRAY, items: { type: Type.STRING } },
+                level: { type: Type.STRING },
+                nuance: { type: Type.STRING },
+                collocations: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      phrase: { type: Type.STRING },
+                      translation: { type: Type.STRING },
+                    },
+                    required: ["phrase", "translation"],
+                  },
+                },
+                examples: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      scene: { type: Type.STRING },
+                      scenarioDescription: { type: Type.STRING },
+                      en: { type: Type.STRING },
+                      zh: { type: Type.STRING },
+                      zhHighlight: { type: Type.STRING },
+                    },
+                    required: ["scene", "scenarioDescription", "en", "zh", "zhHighlight"],
+                  },
+                },
+                memoryHook: { type: Type.STRING },
+              },
+              required: [
+                "expression",
+                "phoneticUs",
+                "phoneticUk",
+                "partOfSpeech",
+                "chineseMeaning",
+                "englishDefinition",
+                "register",
+                "tags",
+                "level",
+                "nuance",
+                "collocations",
+                "examples",
+                "memoryHook",
+              ],
+            },
+          },
+        });
+        return {
+          parsed: JSON.parse(extractJsonText(response.text)),
+          modelUsed,
+          usage: extractTokenUsage(response),
+        };
+      })();
+      inFlightAnalysis.set(cacheKey, pendingAnalysis);
+      pendingAnalysis.finally(() => {
+        inFlightAnalysis.delete(cacheKey);
+      });
+    }
 
-    const { response, modelUsed } = await generateContentWithRetryAndFallback({
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-      },
-    });
-
-    const parsed = JSON.parse(extractJsonText(response.text));
-    const usage = extractTokenUsage(response);
+    const { parsed: rawParsed, modelUsed, usage } = await pendingAnalysis;
+    const parsed = { ...rawParsed };
 
     // Normalize collocations
     parsed.collocations = (Array.isArray(parsed.collocations) ? parsed.collocations : []).map((item: any) => {
@@ -771,32 +833,47 @@ Return comprehensive, high-impact native analysis in strictly structured JSON:
   }
 });
 
+const inFlightScenarios = new Map<
+  string,
+  Promise<{
+    cleanItems: Array<{ text: string; keywords: string[]; starter: string }>;
+    modelUsed: string;
+    usage: { promptTokens: number; outputTokens: number; totalTokens: number };
+  }>
+>();
+
 // Endpoint: Generate vivid everyday-life inspiration scenarios with optional English keyword hints
 app.post("/api/generate-scenarios", async (req: Request, res: Response) => {
   const startTime = Date.now();
   const visitorId = getVisitorId(req);
   try {
-    const { expression, chineseMeaning } = req.body || {};
+    const { expression, chineseMeaning, cacheOnly } = req.body || {};
     if (!expression || typeof expression !== "string" || !expression.trim()) {
       return res.status(400).json({ error: "Missing expression" });
     }
 
     const cleanExpr = expression.trim().slice(0, 120);
-    const cleanMeaning =
+    const rawMeaning =
       typeof chineseMeaning === "string" ? chineseMeaning.trim().slice(0, 100) : "";
-    const cacheKey = `v3_hints_${cleanExpr.toLowerCase()}:::${cleanMeaning.toLowerCase()}`;
+    const cleanMeaning =
+      rawMeaning && rawMeaning !== "待补充释义" && !rawMeaning.startsWith("拼写待确认")
+        ? rawMeaning
+        : "";
+    const cacheKey = `v5_daily_${cleanExpr.toLowerCase()}:::${cleanMeaning.toLowerCase()}`;
 
     if (scenariosCache.has(cacheKey)) {
       const cached = scenariosCache.get(cacheKey) || [];
-      recordAiRequestLog({
-        endpoint: "generate-scenarios",
-        modelUsed: "memory-cache",
-        cacheHit: true,
-        status: "success",
-        httpStatus: 200,
-        latencyMs: Date.now() - startTime,
-        visitorId,
-      });
+      if (!cacheOnly) {
+        recordAiRequestLog({
+          endpoint: "generate-scenarios",
+          modelUsed: "memory-cache",
+          cacheHit: true,
+          status: "success",
+          httpStatus: 200,
+          latencyMs: Date.now() - startTime,
+          visitorId,
+        });
+      }
       return res.json({
         scenarios: cached.map((i) => i.text),
         items: cached,
@@ -804,8 +881,29 @@ app.post("/api/generate-scenarios", async (req: Request, res: Response) => {
       });
     }
 
-    // Persistent cross-user scenarios cache (0 Token & 0 Quota)
-    const dbCached = await getCachedScenarios(cacheKey);
+    if (cacheOnly) {
+      const dbCached = await getCachedScenarios(cacheKey);
+      if (dbCached && dbCached.length > 0) {
+        scenariosCache.set(cacheKey, dbCached);
+        return res.json({
+          scenarios: dbCached.map((i: any) => i.text),
+          items: dbCached,
+          _cacheHit: true,
+        });
+      }
+      return res.json({
+        scenarios: [],
+        items: [],
+        _cacheHit: false,
+        _cacheMiss: true,
+      });
+    }
+
+    // Parallelize persistent cross-user cache lookup + session auth to eliminate a sequential DB round-trip
+    const [dbCached, userId] = await Promise.all([
+      getCachedScenarios(cacheKey),
+      getOptionalUserId(req),
+    ]);
     if (dbCached && dbCached.length > 0) {
       scenariosCache.set(cacheKey, dbCached);
       recordAiRequestLog({
@@ -825,74 +923,96 @@ app.post("/api/generate-scenarios", async (req: Request, res: Response) => {
     }
 
     // Cache miss shares main AI quota (10/day + paid credits)
-    const quotaGate = await enforceAiQuotaOrRespond(req, res);
+    const quotaGate = await enforceAiQuotaOrRespond(req, res, 1, userId);
     if (!quotaGate.allowed) return;
 
-    const prompt = `Generate 4 vivid, concrete, EASY-TO-WRITE EVERYDAY LIFE inspiration items in Chinese to help a learner make up their OWN sentence using the English expression "${cleanExpr}"${cleanMeaning ? ` (meaning: "${cleanMeaning}")` : ""}.
+    const prompt = `You are a warm bilingual English speaking coach. Create 3 distinct, natural EVERYDAY-LIFE sentence-making prompts for a learner to practice "${cleanExpr}"${cleanMeaning ? ` (meaning: "${cleanMeaning}")` : ""}.
 
 STRICT RULES:
-- Keep every scenario relatable and easy to express with simple everyday vocabulary (avoid obscure jargon or overly complicated plots).
-- For each item return:
-  1. "text": Chinese life-scene prompt in format "[具体生活场景]：1句生动具体的生活画面" (18-40 Chinese characters). NEVER write generic instructions like "请在真实场景中用xxx写一个句子".
-  2. "keywords": 3 short, practical English helper words/phrases for the supporting context of that scene (e.g. ["dream offer", "all day", "couldn't believe it"]). Do NOT repeat "${cleanExpr}" itself as a keyword.
-  3. "starter": 1 very short English sentence starter skeleton using "..." to help the learner get started without giving away a full sentence (e.g. "I just got ... and now I'm ...").
+1. 100% RELEVANCE: Every item MUST directly center on the meaning of "${cleanExpr}"${cleanMeaning ? ` ("${cleanMeaning}")` : ""} so "${cleanExpr}" is the core idea the learner expresses. NEVER invent unrelated scenes.
+2. COMPLETE SENTENCE (NO DANGLING COLONS): Every "text" MUST be a complete, self-contained Chinese prompt ending with "。" or "？" in format "[生活场景]：..." (18-38 Chinese chars). NEVER end with "：" or "说：" or "问道：" or a half-finished dialogue lead-in!
+3. EVERYDAY LIFE VOICE: Use relatable daily-life moments (friends, family, trips, concerts, weekend plans, pets, cafés — NO dry IT/corporate/textbook jargon unless "${cleanExpr}" itself is strictly business). Address the learner naturally ("你...").
+4. HELPER HINTS:
+   - keywords: 3 short simple English words/phrases that naturally fit THIS exact scene alongside "${cleanExpr}" (do NOT repeat "${cleanExpr}").
+   - starter: 1 short natural English sentence starter with "..." matching the Chinese scene and leading directly into "${cleanExpr}" (do NOT spell out "${cleanExpr}" inside starter).
 
-Return strictly JSON matching the schema.`;
+Example for "play it by ear" (视情况而定):
+{"text":"[周末出游]：周六天气预报说可能下雨，你和朋友商量明天早上看天气情况再决定去不去露营。","keywords":["weather forecast","go camping","tomorrow morning"],"starter":"Since it might rain on Saturday, let's ..."}
 
-    const { response, modelUsed } = await generateContentWithRetryAndFallback({
-      tier: "lite",
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            items: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  text: { type: Type.STRING },
-                  keywords: {
-                    type: Type.ARRAY,
-                    items: { type: Type.STRING },
+Return strict JSON.`;
+
+    let pending = inFlightScenarios.get(cacheKey);
+    if (!pending) {
+      pending = (async () => {
+        const { response, modelUsed } = await generateContentWithRetryAndFallback({
+          tier: "lite",
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                items: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      text: { type: Type.STRING },
+                      keywords: {
+                        type: Type.ARRAY,
+                        items: { type: Type.STRING },
+                      },
+                      starter: { type: Type.STRING },
+                    },
+                    required: ["text", "keywords", "starter"],
                   },
-                  starter: { type: Type.STRING },
                 },
-                required: ["text", "keywords", "starter"],
               },
+              required: ["items"],
             },
           },
-          required: ["items"],
-        },
-      },
-    });
+        });
 
-    const parsed = JSON.parse(extractJsonText(response.text));
-    const usage = extractTokenUsage(response);
-    const cleanItems = Array.isArray(parsed?.items)
-      ? parsed.items
-          .map((item: any) => ({
-            text: String(item?.text || "").trim(),
-            keywords: Array.isArray(item?.keywords)
-              ? item.keywords
-                  .map((k: any) => String(k || "").trim())
-                  .filter((k: string) => k.length > 0 && k.length <= 40)
-                  .slice(0, 3)
-              : [],
-            starter: String(item?.starter || "").trim().slice(0, 120),
-          }))
-          .filter(
-            (item: any) =>
-              item.text.length >= 10 && !item.text.includes("请在真实场景中用")
-          )
-          .slice(0, 4)
-      : [];
+        const parsed = JSON.parse(extractJsonText(response.text));
+        const usage = extractTokenUsage(response);
+        const isDanglingScenario = (t: string) =>
+          /[：:，,、""“‘]\s*$/.test(t) || /(?:说|问道|表示|回答|提醒|叮嘱)\s*[：:]?\s*$/.test(t);
+        const cleanItems = Array.isArray(parsed?.items)
+          ? parsed.items
+              .map((item: any) => ({
+                text: String(item?.text || "").trim(),
+                keywords: Array.isArray(item?.keywords)
+                  ? item.keywords
+                      .map((k: any) => String(k || "").trim())
+                      .filter((k: string) => k.length > 0 && k.length <= 40)
+                      .slice(0, 3)
+                  : [],
+                starter: String(item?.starter || "").trim().slice(0, 120),
+              }))
+              .filter(
+                (item: any) =>
+                  item.text.length >= 12 &&
+                  !item.text.includes("请在真实场景中用") &&
+                  !isDanglingScenario(item.text)
+              )
+              .slice(0, 3)
+          : [];
 
-    if (cleanItems.length > 0) {
-      scenariosCache.set(cacheKey, cleanItems);
-      void saveCachedScenarios(cacheKey, cleanExpr, cleanItems);
+        if (cleanItems.length > 0) {
+          scenariosCache.set(cacheKey, cleanItems);
+          void saveCachedScenarios(cacheKey, cleanExpr, cleanItems);
+        }
+
+        return { cleanItems, modelUsed, usage };
+      })();
+      inFlightScenarios.set(cacheKey, pending);
+      pending.finally(() => {
+        inFlightScenarios.delete(cacheKey);
+      });
     }
+
+    const { cleanItems, modelUsed, usage } = await pending;
 
     const updatedQuota = await consumeAiQuota({
       userId: quotaGate.userId,
@@ -1702,10 +1822,13 @@ app.post("/api/evaluate-sentence", async (req: Request, res: Response) => {
     const cleanInspiration =
       typeof inspirationTopic === "string" ? inspirationTopic.trim().slice(0, 140) : "";
 
-    const cacheKey = isFreewrite
-      ? `v9_freewrite_${expression.toLowerCase().trim()}:::${userSentence.toLowerCase().trim()}:::${cleanInspiration.slice(0, 40)}`
-      : `v9_complete_${expression.toLowerCase().trim()}:::${userSentence.toLowerCase().trim()}:::${(scenarioChinese || "").slice(0, 40)}:::${(referenceEnglish || "").slice(0, 40)}`;
-    if (evaluationCache.has(cacheKey)) {
+    const baseCacheSuffix = isFreewrite
+      ? `${expression.toLowerCase().trim()}:::${userSentence.toLowerCase().trim()}:::${cleanInspiration.slice(0, 40)}`
+      : `${expression.toLowerCase().trim()}:::${userSentence.toLowerCase().trim()}:::${(scenarioChinese || "").slice(0, 40)}:::${(referenceEnglish || "").slice(0, 40)}`;
+    const cacheKey = `${isFreewrite ? "v9_freewrite" : "v9_complete"}_${baseCacheSuffix}`;
+
+    const cachedHit = evaluationCache.get(cacheKey);
+    if (cachedHit) {
       recordAiRequestLog({
         endpoint: "evaluate-sentence",
         modelUsed: "memory-cache",
@@ -1715,7 +1838,7 @@ app.post("/api/evaluate-sentence", async (req: Request, res: Response) => {
         latencyMs: Date.now() - startTime,
         visitorId,
       });
-      return res.json(evaluationCache.get(cacheKey));
+      return res.json(cachedHit);
     }
 
     const quotaGate = await enforceAiQuotaOrRespond(
@@ -1733,97 +1856,28 @@ app.post("/api/evaluate-sentence", async (req: Request, res: Response) => {
       );
 
     const prompt = isFreewrite
-      ? `You are a world-class bilingual native English speaking and writing coach.
-Target English expression to practice: "${expression}"
-User's own original sentence: "${userSentence}"
-${cleanInspiration ? `Optional inspiration topic shown to user (purely optional, user is free to write about ANYTHING): "${cleanInspiration}"` : ""}
-
-TASK & GOAL:
-This is TRUE FREE-WRITING PRACTICE (自由造句). The user is creating their OWN real-life sentence using "${expression}".
-CRITICAL: Do NOT penalize the user for writing about any topic they choose, and do NOT expect them to match any textbook example or the optional inspiration topic!
-${
-  hasChineseMix
-    ? `
-MIXED CHINESE-ENGLISH INPUT SUPPORT (中英混写包容):
-Notice that the user mixed some Chinese words into their English sentence because they got stuck on supporting vocabulary! This is EXPLICITLY ALLOWED and ENCOURAGED!
-- Do NOT harshly penalize them or mark "isSentenceComplete": false just because they wrote a few supporting words in Chinese!
-- If they used "${expression}" accurately within a complete thought, give an encouraging score (typically 76–88 depending on how well "${expression}" and the English parts fit).
-- In "feedback", praise how they used "${expression}" AND explicitly teach the idiomatic English equivalents for every Chinese word/phrase they inserted (e.g. "「梦寐以求的」可以说 dream").
-- In "nativeAlternative", you MUST seamlessly translate ALL Chinese words into natural, 100% pure English (ZERO Chinese characters in "nativeAlternative"!) while preserving their exact story and keeping "${expression}".`
-    : ""
-}
-
-Evaluate ONLY these 3 dimensions:
-1. TARGET EXPRESSION USAGE ("usesTargetExpression"):
-- Check whether the user genuinely used "${expression}" (allowing natural tense, inflection, pronoun/object substitution like "ordering me around" for "order someone around") accurately in context.
-- If they did NOT use "${expression}" at all, set "usesTargetExpression": false, explain kindly in Chinese in "feedback", and set score <= 60, status = "needs_work".
-
-2. SENTENCE COMPLETENESS ("isSentenceComplete"):
-- Check whether the user wrote a complete, meaningful sentence (not just an isolated fragment or pasting only "${expression}").
-- If it is only a fragment/phrase without a complete thought, set "isSentenceComplete": false, add a short Chinese note in "missingParts", and set score <= 55, status = "needs_work".
-- Otherwise set "isSentenceComplete": true and "missingParts": [].
-
-3. GRAMMAR, NATURALNESS & NATIVE POLISH ("nativeAlternative"):
-- Evaluate grammar, tense, collocations, and naturalness in Chinese in "feedback" (concise, warm, actionable, 2-3 sentences).
-- In "nativeAlternative" (母语者地道润色版本):
-  * MUST be 100% pure English (translate any mixed Chinese words seamlessly).
-  * YOU MUST PRESERVE THE USER'S OWN STORY, MEANING, AND SUBJECT MATTER (never replace it with an unrelated textbook sentence).
-  * YOU MUST KEEP AND USE THE EXACT TARGET EXPRESSION "${expression}" (natural grammatical conjugations & pronoun adaptations are allowed). NEVER replace it with a synonym.
-  * If the user's sentence is already very natural and idiomatic, make only minimal polish or keep it close to their voice.
-- In "alternativeAnalysis": 1 concise Chinese sentence explaining what makes the polished version sound even more native.
-
-4. BILINGUAL TRANSLATION & HIGHLIGHT ALIGNMENT (for saving as the user's personal review card):
-- "userZhTranslation": Natural, accurate Chinese translation of the user's submitted sentence "${userSentence}".
-- "userZhHighlight": Exact contiguous Chinese substring copied VERBATIM from "userZhTranslation" corresponding to "${expression}" (or "" if "${expression}" was not used).
-- "nativeZhTranslation": Natural, accurate Chinese translation of your "nativeAlternative".
-- "nativeZhHighlight": Exact contiguous Chinese substring copied VERBATIM from "nativeZhTranslation" corresponding to "${expression}".
-
-Return ONLY valid JSON matching the schema.`
-      : `You are a world-class bilingual native English speaking and writing coach.
-Target English expression to practice: "${expression}"
-User's submitted input: "${userSentence}"
-${scenarioChinese ? `Target Real-Life Chinese Meaning/Prompt (用户本应表达的完整意思): "${scenarioChinese}"` : ""}
-${referenceEnglish ? `Reference Native Example Sentence (标准参考例句): "${referenceEnglish}"` : ""}
-${scenarioDescription ? `Situational Background: "${scenarioDescription}"` : ""}
-
-TASK & GOAL:
-The user is practicing whether they can naturally recall and evoke "${expression}" in a real-life scenario: "我会不会在这个场景想到并用它？"
-
-${
-  hasScenarioTarget
-    ? `1. STRICT COMPLETENESS CHECK AGAINST EXAMPLE & SCENARIO:
-Compare the user's input semantically against BOTH the Target Chinese Meaning ("${scenarioChinese || ""}") and the Reference Native Example ("${referenceEnglish || ""}").
-- Check if the user expressed the COMPLETE core meaning (all key clauses, cause/effect, conditions, subject/action, or details from the scenario) OR if they only typed a short fragment / isolated phrase (e.g. just "${expression}") or left out part of the scenario's meaning.
-- If the user omitted part of the meaning or only wrote a fragment:
-  * Set "isSentenceComplete": false.
-  * List each omitted part specifically in Chinese in "missingParts" (e.g. ["缺少前提情境或动作背景", "漏掉了后半句的原因/结果"]).
-  * Deduct points from "score":
-    - Fragment / only typed the target phrase without a full sentence: score <= 55, status = "needs_work".
-    - Missing a major clause or half the meaning: score between 55 and 74, status = "needs_work" or "minor_slip".
-    - Missing a minor detail/modifier: score between 75 and 86, status = "minor_slip" or "natural".
-  * Clearly point out the exact omissions in Chinese in "feedback".
-- If the user conveyed the full meaning accurately (even using different valid wording or structure than the reference example):
-  * Set "isSentenceComplete": true and "missingParts": [].`
-    : `1. SENTENCE COMPLETENESS CHECK:
-Check whether the user wrote a complete, meaningful sentence (not just an isolated fragment/word). If it is only an isolated fragment, set "isSentenceComplete": false, add a Chinese note in "missingParts", and deduct points (score <= 60).`
-}
-
-2. EXPRESSION & GRAMMAR CHECK:
-Evaluate whether "${expression}" is used accurately and naturally ("usesTargetExpression"), along with grammar, tense, and collocations.
-
-3. COMPLETE NATIVE POLISH ("nativeAlternative"):
-CRITICAL INSTRUCTION - TARGET EXPRESSION MUST BE PRESERVED AND MEANING MUST BE COMPLETE:
-- In "nativeAlternative" (母语者润色版本), YOU MUST KEEP AND USE THE EXACT TARGET EXPRESSION "${expression}" (natural grammatical conjugations like past tense, gerund, or 3rd-person singular are allowed).
-- NEVER REPLACE OR SUBSTITUTE "${expression}" WITH ANY SYNONYM.
-- If the user's sentence was incomplete or missed parts of the Chinese prompt/reference example, "nativeAlternative" MUST be a COMPLETE, natural native sentence that covers the FULL intended scenario meaning while preserving "${expression}".
-
-4. BILINGUAL TRANSLATION & HIGHLIGHT ALIGNMENT:
-- "userZhTranslation": Natural Chinese translation of "${userSentence}".
-- "userZhHighlight": Exact contiguous Chinese substring copied VERBATIM from "userZhTranslation" corresponding to "${expression}".
-- "nativeZhTranslation": Natural Chinese translation of "nativeAlternative".
-- "nativeZhHighlight": Exact contiguous Chinese substring copied VERBATIM from "nativeZhTranslation" corresponding to "${expression}".
-
-Return ONLY valid JSON matching the schema.`;
+      ? `Bilingual native English coach. Free-writing practice (any topic allowed; never expect a textbook example).
+Target: "${expression}"
+User sentence: "${userSentence}"${cleanInspiration ? `\nOptional topic: "${cleanInspiration}"` : ""}${
+          hasChineseMix
+            ? `\nMIXED CHINESE-ENGLISH ALLOWED: Do NOT mark incomplete or harshly penalize Chinese helper words. If "${expression}" fits a complete thought, score 76-88, teach idiomatic English for every Chinese word in "feedback", and translate ALL Chinese into 100% pure English in "nativeAlternative" while keeping user's story & "${expression}".`
+            : ""
+        }
+Rules (keep Chinese fields concise & warm):
+1. usesTargetExpression: true if "${expression}" (natural inflection/pronouns allowed) is used accurately; if absent, false, score<=60, status="needs_work".
+2. isSentenceComplete: true if complete thought; if fragment/pasted phrase only, false, add short Chinese note in missingParts, score<=55, status="needs_work".
+3. feedback: <=2 crisp Chinese sentences on usage, grammar, naturalness.
+4. nativeAlternative: 100% pure English, preserve user's exact meaning/story AND exact target "${expression}" (never swap for synonym). alternativeAnalysis: 1 short Chinese sentence on why it sounds more native. praisePoints: 1-2 short Chinese tags.
+5. userZhTranslation & nativeZhTranslation: natural Chinese; userZhHighlight & nativeZhHighlight: exact verbatim contiguous Chinese substring matching "${expression}" (or "" if unused).
+Return strict JSON.`
+      : `Bilingual native English coach.
+Target: "${expression}" | User input: "${userSentence}"${scenarioChinese ? ` | Target ZH: "${scenarioChinese}"` : ""}${referenceEnglish ? ` | Ref EN: "${referenceEnglish}"` : ""}${scenarioDescription ? ` | Context: "${scenarioDescription}"` : ""}
+Rules (concise Chinese):
+1. Completeness: ${hasScenarioTarget ? `Compare semantically against Target ZH & Ref EN. If fragment (score<=55) or missing clause (55-74) or minor detail (75-86), set isSentenceComplete=false and list omitted parts concisely in missingParts.` : `If isolated fragment, set isSentenceComplete=false, add missingParts note, score<=60.`}
+2. usesTargetExpression, isGrammaticallyCorrect, isCollocationNatural: evaluate accurately.
+3. feedback: <=2 crisp Chinese sentences. nativeAlternative: complete natural English preserving exact "${expression}" (no synonym). alternativeAnalysis: 1 short Chinese sentence. praisePoints: 1-2 short Chinese tags.
+4. userZhTranslation, nativeZhTranslation & verbatim contiguous userZhHighlight, nativeZhHighlight matching "${expression}".
+Return strict JSON.`;
 
     const { response, modelUsed } = await generateContentWithRetryAndFallback({
       tier: "quality",

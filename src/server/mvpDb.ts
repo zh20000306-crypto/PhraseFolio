@@ -1150,12 +1150,14 @@ export async function getGlobalCachedExpression(
     if (!row?.payload_json) return null;
     const parsed = JSON.parse(row.payload_json);
 
-    await db.execute(
-      `UPDATE global_expressions
-       SET hit_count = hit_count + 1, updated_at = ?
-       WHERE normalized_key = ?`,
-      [new Date().toISOString(), normalizedKey]
-    );
+    void db
+      .execute(
+        `UPDATE global_expressions
+         SET hit_count = hit_count + 1, updated_at = ?
+         WHERE normalized_key = ?`,
+        [new Date().toISOString(), normalizedKey]
+      )
+      .catch(() => {});
 
     return parsed;
   } catch (err) {
@@ -1762,10 +1764,12 @@ export async function getCachedScenarios(cacheKey: string): Promise<any[] | null
     if (!row?.payload_json) return null;
     const parsed = JSON.parse(row.payload_json);
     if (!Array.isArray(parsed) || parsed.length === 0) return null;
-    await db.execute(
-      "UPDATE global_scenarios_cache SET hit_count = hit_count + 1, updated_at = ? WHERE cache_key = ?",
-      [new Date().toISOString(), cacheKey]
-    );
+    void db
+      .execute(
+        "UPDATE global_scenarios_cache SET hit_count = hit_count + 1, updated_at = ? WHERE cache_key = ?",
+        [new Date().toISOString(), cacheKey]
+      )
+      .catch(() => {});
     return parsed;
   } catch {
     return null;
@@ -1802,10 +1806,12 @@ export async function getCachedSentenceWords(cacheKey: string): Promise<any | nu
     );
     if (!row?.payload_json) return null;
     const parsed = JSON.parse(row.payload_json);
-    await db.execute(
-      "UPDATE global_sentence_words_cache SET hit_count = hit_count + 1, updated_at = ? WHERE cache_key = ?",
-      [new Date().toISOString(), cacheKey]
-    );
+    void db
+      .execute(
+        "UPDATE global_sentence_words_cache SET hit_count = hit_count + 1, updated_at = ? WHERE cache_key = ?",
+        [new Date().toISOString(), cacheKey]
+      )
+      .catch(() => {});
     return parsed;
   } catch {
     return null;

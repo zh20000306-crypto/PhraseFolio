@@ -266,7 +266,9 @@ export function containsChineseCharacters(text?: string | null): boolean {
 export function isRealInspirationTopic(topic?: string | null): boolean {
   if (!topic || typeof topic !== 'string') return false;
   const trimmed = topic.trim();
-  if (trimmed.length < 10) return false;
+  if (trimmed.length < 12) return false;
+  if (/[：:，,、""“‘]\s*$/.test(trimmed)) return false;
+  if (/(?:说|问道|表示|回答|提醒|叮嘱)\s*[：:]?\s*$/.test(trimmed)) return false;
   return !GENERIC_SCENARIO_PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(trimmed));
 }
 

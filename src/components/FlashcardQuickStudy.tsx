@@ -48,6 +48,7 @@ import {
   playWrongSound,
 } from '../utils/soundEffects';
 import {
+  prefetchEnglishAudio,
   speakEnglish,
   stopSpeaking,
   unlockAudioForSpeech,
@@ -140,7 +141,10 @@ export const FlashcardQuickStudy: React.FC<FlashcardQuickStudyProps> = ({
     setIsEnrichingCard(false);
     setEnrichError(null);
     setEnrichQuotaBlocked(false);
-  }, [itemKey]);
+    if (card.expression) {
+      prefetchEnglishAudio(card.expression, 'us', 'high');
+    }
+  }, [itemKey, card.expression]);
 
   const orderedExamples = useMemo(() => getOrderedCardExamples(card), [card]);
   const sampleExample = orderedExamples[0];
@@ -193,9 +197,9 @@ export const FlashcardQuickStudy: React.FC<FlashcardQuickStudyProps> = ({
   // ==========================================
   const handleSelectGrade = (grade: ReviewGrade) => {
     unlockAudioForSpeech();
-    if (isZhRecallMode && selectedGrade === null) {
-      // Revealing the English expression from Chinese prompt -> reward with sound & auto-play English audio
-      if (grade === 'good') {
+    if (selectedGrade === null) {
+      // Revealing answer on first status click (both EN->ZH recall & ZH->EN zh_recall) -> auto-read expression aloud
+      if (isZhRecallMode && grade === 'good') {
         playCorrectSound(1);
       } else {
         playTileTapSound(false);
@@ -1185,9 +1189,9 @@ export const FlashcardQuickStudy: React.FC<FlashcardQuickStudyProps> = ({
               </>
             ) : (
               <>
-                凭第一反应直接点选 · 快捷键{' '}
+                点击状态后自动朗读表达并核对解析 · 快捷键{' '}
                 <span className="font-mono text-stone-600 dark:text-stone-300">1 / 2 / 3</span> ·{' '}
-                <span className="font-mono text-stone-600 dark:text-stone-300">V</span> 听发音
+                <span className="font-mono text-stone-600 dark:text-stone-300">V</span> 复听
               </>
             )}
           </div>
@@ -1206,6 +1210,16 @@ export const FlashcardQuickStudy: React.FC<FlashcardQuickStudyProps> = ({
                 <span className="opacity-75 font-normal">· {verdictLabel.sub}</span>
               )}
             </span>
+
+            <button
+              type="button"
+              onClick={() => speakEnglish(card.expression, 'us')}
+              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-[#F3ECE1] dark:bg-stone-800 hover:bg-[#F6EBDA] dark:hover:bg-amber-950/50 text-stone-700 dark:text-stone-200 hover:text-amber-800 dark:hover:text-amber-300 border border-[#EAE2D6] dark:border-stone-700 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap"
+              title="重新朗读表达 (快捷键 V)"
+            >
+              <Volume2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <span>朗读表达</span>
+            </button>
 
             <div className="flex items-center space-x-1 text-[11px] text-stone-400 dark:text-stone-500">
               <RotateCcw className="w-3 h-3 shrink-0" />
